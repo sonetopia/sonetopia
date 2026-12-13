@@ -2,7 +2,14 @@ import type { ComponentPropsWithoutRef, ReactNode } from "react"
 import { Toaster, toast } from "@/components/ui/toast"
 import { SIGN_IN_REQUIRED_MESSAGE } from "@/lib/session"
 
-type ToastText = { title: string; description?: string; type?: "success" | "error" | "info" }
+type ToastText = {
+  title: string
+  description?: string
+  type?: "success" | "error" | "info"
+  action?: ComponentPropsWithoutRef<"button">
+}
+
+const toToast = ({ action, ...text }: ToastText) => ({ ...text, actionProps: action })
 
 export const notify = {
   success: (
@@ -29,15 +36,15 @@ export const notify = {
       error: (cause: unknown) => ToastText
     }
   ): Promise<T> => {
-    const id = toast.add({ ...options.loading, type: "loading" })
+    const id = toast.add({ ...toToast(options.loading), type: "loading" })
     try {
       const result = await task
-      toast.update(id, { type: "success", ...options.success(result) })
+      toast.update(id, { type: "success", ...toToast(options.success(result)) })
       return result
     } catch (cause) {
       const failure = options.error(cause)
       if (failure.title === SIGN_IN_REQUIRED_MESSAGE) toast.close(id)
-      else toast.update(id, { type: "error", ...failure })
+      else toast.update(id, { type: "error", ...toToast(failure) })
       throw cause
     }
   },

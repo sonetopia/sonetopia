@@ -76,12 +76,10 @@ function ErrorRow({ message, onRetry }: { message: string; onRetry: () => void }
 
 function ResultRow({
   item,
-  busy,
   pending,
   onImport,
 }: {
   item: AudioSearchResult
-  busy: boolean
   pending: boolean
   onImport: (item: AudioSearchResult) => void
 }) {
@@ -133,12 +131,12 @@ function ResultRow({
           type="button"
           variant="outline"
           size="sm"
-          disabled={busy}
+          disabled={pending}
           aria-label={`Import ${label}`}
           onClick={() => onImport(item)}
         >
           {pending ? <LoaderCircle className="animate-spin" /> : <Download />}
-          <span className="hidden sm:inline">{pending ? "Fetching..." : "Import"}</span>
+          <span className="hidden sm:inline">{pending ? "Adding..." : "Import"}</span>
         </Button>
       )}
     </li>
@@ -147,9 +145,8 @@ function ResultRow({
 
 type SearchResultsProps = {
   state: SearchState
-  busy: boolean
-  /** URL of the result currently being fetched, if any. */
-  pendingUrl?: string | null
+  /** URLs of results being imported right now. */
+  pendingUrls?: ReadonlySet<string>
   onImport: (item: AudioSearchResult) => void
   onLoadMore: () => void
   onRetry: () => void
@@ -157,8 +154,7 @@ type SearchResultsProps = {
 
 export function SearchResults({
   state,
-  busy,
-  pendingUrl,
+  pendingUrls,
   onImport,
   onLoadMore,
   onRetry,
@@ -198,8 +194,7 @@ export function SearchResults({
           <ResultRow
             key={item.url}
             item={item}
-            busy={busy}
-            pending={pendingUrl === item.url}
+            pending={pendingUrls?.has(item.url) ?? false}
             onImport={onImport}
           />
         ))}

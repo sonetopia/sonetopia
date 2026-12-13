@@ -24,7 +24,6 @@ function item(id: string, patch: Partial<AudioSearchResult> = {}): AudioSearchRe
 function renderResults(patch: Partial<SearchState>) {
   const props = {
     state: { ...initialSearchState, query: "yellow", status: "ready" as const, ...patch },
-    busy: false,
     onImport: vi.fn(),
     onLoadMore: vi.fn(),
     onRetry: vi.fn(),
