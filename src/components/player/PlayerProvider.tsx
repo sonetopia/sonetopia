@@ -25,18 +25,49 @@ const DEFAULT_PREFS: PlayerPrefs = { volume: 0.8, repeat: "off", shuffle: false 
 const PLAYER_KEY = "sonetopia:player"
 const QUEUE_KEY = "sonetopia:queue"
 const SIGNED_URL_REFRESH_MARGIN_MS = 60_000
+/** Cap on how long a URL must stay valid; longer audio relies on error recovery instead. */
+const MAX_PLAY_WINDOW_MS = 30 * 60_000
+const MAX_RECOVERY_ATTEMPTS = 3
 
-/** Signed media URLs carry their expiry in `expires` (epoch seconds). */
-function signedUrlExpired(url: string) {
-  if (!url) return true
+/**
+ * Signed media URLs carry their expiry in `expires` (epoch seconds). The browser keeps issuing
+ * Range requests against the same URL while a track plays, so a URL that expires mid-track
+ * stalls playback: callers ask for enough validity to cover the track.
+ */
+function signedUrlExpiresAt(url: string) {
   try {
     const expires = new URL(url, window.location.href).searchParams.get("expires")
-    if (!expires) return false
-    const expiresAt = Number(expires) * 1000
-    return !Number.isFinite(expiresAt) || expiresAt <= Date.now() + SIGNED_URL_REFRESH_MARGIN_MS
+    return expires ? Number(expires) * 1000 : null
   } catch {
-    return false
+    return null
   }
+}
+
+function signedUrlExpired(url: string, minValidMs = SIGNED_URL_REFRESH_MARGIN_MS) {
+  if (!url) return true
+  const expiresAt = signedUrlExpiresAt(url)
+  if (expiresAt === null) return false
+  return !Number.isFinite(expiresAt) || expiresAt <= Date.now() + minValidMs
+}
+
+/**
+ * Shortest lifetime the API has handed out. The play window never asks for more than a fresh URL
+ * can give, otherwise every fresh URL would look expired and be fetched again in a loop.
+ */
+let urlLifetimeMs = Infinity
+
+function noteUrlLifetime(url: string) {
+  const expiresAt = signedUrlExpiresAt(url)
+  if (expiresAt !== null && Number.isFinite(expiresAt)) {
+    urlLifetimeMs = Math.min(urlLifetimeMs, expiresAt - Date.now())
+  }
+}
+
+/** How long a signed URL should stay valid to play `track` from the start. */
+function playWindowMs(track?: Track) {
+  const seconds = track?.duration && track.duration > 0 ? track.duration : 0
+  const cap = Math.min(MAX_PLAY_WINDOW_MS, urlLifetimeMs - 2 * SIGNED_URL_REFRESH_MARGIN_MS)
+  return Math.max(0, Math.min(seconds * 1000, cap)) + SIGNED_URL_REFRESH_MARGIN_MS
 }
 
 type QueueSnapshot = {
@@ -117,6 +148,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentIndex: -1,
     repeat: "off",
   })
+  const isPlayingRef = useRef(false)
+  const recoveryRef = useRef({ trackId: "", attempts: 0 })
+  const lastTimeRef = useRef({ trackId: "", time: 0 })
 
   const [restoredQueue] = useState(() => loadQueueSnapshot(user?.id))
   const [prefs, setPrefs] = useState<PlayerPrefs>(() =>
@@ -147,6 +181,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [queue, currentIndex, repeat])
 
   useEffect(() => {
+    isPlayingRef.current = isPlaying
+  }, [isPlaying])
+
+  /**
+   * Starts the element. A rejected play() only means "stopped" when the browser refused it
+   * (autoplay / background policy); load failures are handled by `recoverFromError`.
+   */
+  const playAudio = useCallback((audio: HTMLAudioElement) => {
+    void audio.play().catch((cause: unknown) => {
+      if (cause instanceof DOMException && cause.name === "NotAllowedError") setIsPlaying(false)
+    })
+  }, [])
+
+  useEffect(() => {
     try {
       if (!user?.id || storedQueue.length === 0) {
         sessionStorage.removeItem(QUEUE_KEY)
@@ -170,9 +218,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     []
   )
 
-  const getSignedUrl = useCallback((trackId: string) => {
+  const getSignedUrl = useCallback((trackId: string, minValidMs?: number) => {
     const cached = signedUrlsRef.current.get(trackId)
-    if (cached && !signedUrlExpired(cached)) return Promise.resolve(cached)
+    if (cached && !signedUrlExpired(cached, minValidMs)) return Promise.resolve(cached)
     if (cached) signedUrlsRef.current.delete(trackId)
 
     const pending = signedUrlRequestsRef.current.get(trackId)
@@ -182,6 +230,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       .then((fresh) => {
         const url = mediaUrl(fresh.signedUrl)
         if (!url) throw new Error("Could not resolve the audio URL")
+        noteUrlLifetime(url)
         signedUrlsRef.current.set(trackId, url)
         return url
       })
@@ -218,13 +267,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const audio = audioRef.current
     const url = track ? signedUrlsRef.current.get(track.id) : undefined
 
-    if (audio && track && url && !signedUrlExpired(url)) {
+    if (track) {
+      recoveryRef.current = { trackId: track.id, attempts: 0 }
+      lastTimeRef.current = { trackId: track.id, time: 0 }
+    }
+    if (audio && track && url && !signedUrlExpired(url, playWindowMs(track))) {
       loadedRef.current = `${track.id}:${url}`
       loadingSrcRef.current = null
       switchingSourceRef.current = true
       audio.src = url
       audio.currentTime = 0
-      void audio.play().catch(() => setIsPlaying(false))
+      playAudio(audio)
       setPlaybackSrc({ trackId: track.id, url })
       setPosition(0)
       setDuration(track.duration || 0)
@@ -233,7 +286,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     liveRef.current = { ...liveRef.current, currentIndex: target }
     setCurrentIndex(target)
     setIsPlaying(true)
-  }, [])
+  }, [playAudio])
 
   const next = useCallback(() => {
     const { queue: liveQueue, currentIndex: index, repeat: mode } = liveRef.current
@@ -289,18 +342,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return
     }
 
+    // A source that is already playing only needs the usual margin; anything that is about to
+    // (re)start needs to outlive the track.
+    const minValidMs = audio.paused ? playWindowMs(current) : SIGNED_URL_REFRESH_MARGIN_MS
     const cachedUrl = signedUrlsRef.current.get(current.id)
     const usableUrl =
-      playbackSrc?.trackId === current.id && !signedUrlExpired(playbackSrc.url)
+      playbackSrc?.trackId === current.id && !signedUrlExpired(playbackSrc.url, minValidMs)
         ? playbackSrc.url
-        : cachedUrl && !signedUrlExpired(cachedUrl)
+        : cachedUrl && !signedUrlExpired(cachedUrl, minValidMs)
           ? cachedUrl
           : null
 
     if (!usableUrl) {
       if (loadingSrcRef.current === current.id) return
       loadingSrcRef.current = current.id
-      void getSignedUrl(current.id)
+      void getSignedUrl(current.id, minValidMs)
         .then((url) => setPlaybackSrc({ trackId: current.id, url }))
         .catch(() => {
           loadingSrcRef.current = null
@@ -319,12 +375,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.src = usableUrl
       audio.currentTime = resumeAt
       if (!sameTrack) {
+        recoveryRef.current = { trackId: current.id, attempts: 0 }
+        lastTimeRef.current = { trackId: current.id, time: 0 }
         setPosition(0)
         setDuration(current.duration || 0)
       }
     }
-    if (audio.paused) void audio.play().catch(() => setIsPlaying(false))
-  }, [current, isPlaying, playbackSrc, getSignedUrl])
+    if (audio.paused) playAudio(audio)
+  }, [current, isPlaying, playbackSrc, getSignedUrl, playAudio])
 
   // Prefetch a few upcoming URLs while playback is active so an ended track can
   // advance immediately, even when the page is in the background.
@@ -334,7 +392,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     for (let count = 0; count < 3; count++) {
       const target = stepIndex(queue.length, index, 1, repeat)
       if (target === -1 || target === currentIndex) break
-      void getSignedUrl(queue[target].id).catch(() => {})
+      void getSignedUrl(queue[target].id, playWindowMs(queue[target])).catch(() => {})
       index = target
     }
   }, [current, currentIndex, getSignedUrl, isPlaying, queue, repeat])
@@ -351,11 +409,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       ) {
         return
       }
-      void audio.play().catch(() => setIsPlaying(false))
+      playAudio(audio)
     }
     document.addEventListener("visibilitychange", resume)
     return () => document.removeEventListener("visibilitychange", resume)
-  }, [isPlaying])
+  }, [isPlaying, playAudio])
 
   // iOS uses the audio session type to decide whether playback may continue
   // when the PWA is backgrounded or the screen is locked.
@@ -381,6 +439,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (audio) audio.volume = volume
   }, [volume])
 
+  /**
+   * A failed load or a broken stream (expired signature, network drop, a Wi-Fi/cellular switch)
+   * leaves the element in an error state that never retries on its own. Fetch a fresh URL and
+   * continue from the same spot, a few times per track.
+   */
+  const recoverFromError = useCallback(() => {
+    const audio = audioRef.current
+    const { queue: liveQueue, currentIndex: index } = liveRef.current
+    const track = liveQueue[index]
+    if (!audio?.error || !track || audio.error.code === MediaError.MEDIA_ERR_ABORTED) return
+
+    const attempts = recoveryRef.current
+    if (attempts.trackId !== track.id) recoveryRef.current = { trackId: track.id, attempts: 0 }
+    if (recoveryRef.current.attempts >= MAX_RECOVERY_ATTEMPTS) {
+      setIsPlaying(false)
+      return
+    }
+    recoveryRef.current.attempts += 1
+
+    const resumeAt =
+      lastTimeRef.current.trackId === track.id ? lastTimeRef.current.time : audio.currentTime || 0
+    signedUrlsRef.current.delete(track.id)
+    void getSignedUrl(track.id, playWindowMs(track))
+      .then((url) => {
+        const live = liveRef.current
+        if (live.queue[live.currentIndex]?.id !== track.id) return
+        loadedRef.current = `${track.id}:${url}`
+        loadingSrcRef.current = null
+        switchingSourceRef.current = true
+        audio.src = url
+        audio.currentTime = resumeAt
+        if (isPlayingRef.current) playAudio(audio)
+        setPlaybackSrc({ trackId: track.id, url })
+      })
+      .catch(() => setIsPlaying(false))
+  }, [getSignedUrl, playAudio])
+
   // OS / lock-screen controls keep working while the tab is in the background
   useEffect(() => {
     if (!("mediaSession" in navigator)) return
@@ -399,8 +494,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
           ],
     })
-    navigator.mediaSession.setActionHandler("play", () => setIsPlaying(true))
-    navigator.mediaSession.setActionHandler("pause", () => setIsPlaying(false))
+    // Drive the element directly: after an interruption (call, Siri, another app) iOS pauses the
+    // audio while `isPlaying` may still be true, so only flipping state would do nothing.
+    navigator.mediaSession.setActionHandler("play", () => {
+      const audio = audioRef.current
+      if (audio?.src && audio.paused) playAudio(audio)
+      setIsPlaying(true)
+    })
+    navigator.mediaSession.setActionHandler("pause", () => {
+      audioRef.current?.pause()
+      setIsPlaying(false)
+    })
     navigator.mediaSession.setActionHandler("nexttrack", next)
     navigator.mediaSession.setActionHandler("previoustrack", previous)
     navigator.mediaSession.setActionHandler("seekto", (details) => {
@@ -410,7 +514,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => {
       for (const action of actions) navigator.mediaSession.setActionHandler(action, null)
     }
-  }, [current, currentCoverUrl, next, previous, seek])
+  }, [current, currentCoverUrl, next, previous, seek, playAudio])
 
   useEffect(() => {
     if ("mediaSession" in navigator) {
@@ -622,7 +726,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         ref={audioRef}
         loop={repeat === "one"}
         preload="auto"
-        onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
+        onTimeUpdate={(event) => {
+          const audio = event.currentTarget
+          setPosition(audio.currentTime)
+          if (current) lastTimeRef.current = { trackId: current.id, time: audio.currentTime }
+        }}
         onLoadedMetadata={(event) => {
           const total = event.currentTarget.duration
           if (!Number.isFinite(total)) return
@@ -633,6 +741,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
         onPlay={() => {
           switchingSourceRef.current = false
+          if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"
         }}
         onCanPlay={() => {
           switchingSourceRef.current = false
@@ -640,9 +749,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onPause={(event) => {
           const audio = event.currentTarget
           if (switchingSourceRef.current || audio.ended) return
-          if (document.visibilityState === "hidden") return
+          if (document.visibilityState === "hidden") {
+            // Keep the intent to play (so returning to the app resumes), but let the lock
+            // screen show the real state so its play button works.
+            if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"
+            return
+          }
           setIsPlaying(false)
         }}
+        onError={recoverFromError}
         onEnded={next}
       />
     </PlayerContext.Provider>
