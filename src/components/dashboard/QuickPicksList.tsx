@@ -3,7 +3,8 @@ import { cn } from "cn"
 import { CoverPlayButton, EmptyState } from "@/components/shared"
 import { TrackActions } from "@/components/track/TrackActions"
 import { usePlayer } from "@/components/player/PlayerProvider"
-import type { Track } from "@/lib/library"
+import { useLibrary, type Track } from "@/lib/library"
+import { withLibraryTail } from "@/lib/playback"
 
 type QuickPicksListProps = {
   tracks: Track[]
@@ -20,6 +21,7 @@ export function QuickPicksList({
   emptyDescription = "Upload your first audio file to get started.",
 }: QuickPicksListProps) {
   const { current, isPlaying, toggle, playTracks } = usePlayer()
+  const { tracks: library } = useLibrary()
 
   if (tracks.length === 0) {
     return (
@@ -46,7 +48,7 @@ export function QuickPicksList({
             <CoverPlayButton
               track={track}
               playing={active && isPlaying}
-              onToggle={() => (active ? toggle() : playTracks(tracks, index))}
+              onToggle={() => (active ? toggle() : playTracks(withLibraryTail(tracks, library), index))}
             />
             <div className="min-w-0 flex-1">
               <p

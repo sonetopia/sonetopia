@@ -29,3 +29,12 @@ export function stepIndex(
   }
   return target
 }
+
+/**
+ * The picked tracks first (in their order), followed by the rest of the library, so playback
+ * started from a small selection (quick picks, a search) keeps going instead of stopping.
+ */
+export function withLibraryTail<T extends { id: string }>(picked: T[], library: T[]): T[] {
+  const pickedIds = new Set(picked.map((track) => track.id))
+  return [...picked, ...library.filter((track) => !pickedIds.has(track.id))]
+}

@@ -16,6 +16,7 @@ import { TrackList } from "@/components/track/TrackList"
 import { TrackFilters, type KindFilter, type SortKey } from "@/components/library/TrackFilters"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { useLibrary } from "@/lib/library"
+import { withLibraryTail } from "@/lib/playback"
 
 const PAGE_SIZES = [10, 20, 50, 100]
 const PAGE_SIZE_ITEMS = PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) }))
@@ -109,7 +110,9 @@ export function LibraryPage() {
 
       <TrackList
         tracks={pageTracks}
-        onPlay={(_, index) => playTracks(filtered, (currentPage - 1) * pageSize + index)}
+        onPlay={(_, index) =>
+          playTracks(withLibraryTail(filtered, tracks), (currentPage - 1) * pageSize + index)
+        }
         onSearch={updateQuery}
         rowActions={(track) => <TrackActions track={track} />}
         emptyTitle={loading ? "Loading audio" : error ? "Could not load your library" : "No matching audio"}
