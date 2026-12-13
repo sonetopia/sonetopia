@@ -5,34 +5,25 @@ import { Button } from "@/components/ui/button"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { activeLineIndex, useLyrics, type LyricLine } from "@/lib/lyrics"
 
-/** After the user scrolls the lyrics themselves, leave them alone for a moment. */
-const MANUAL_SCROLL_HOLD_MS = 4000
-
 function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
   const { position, seek } = usePlayer()
   const listRef = useRef<HTMLOListElement>(null)
-  const manualScrollAt = useRef(0)
   const active = activeLineIndex(lines, position)
 
+  // Every line change re-centres the active line, even if the user scrolled away in between.
   useEffect(() => {
     const list = listRef.current
     const line = list?.children[Math.max(active, 0)] as HTMLElement | undefined
-    if (!list || !line || Date.now() - manualScrollAt.current < MANUAL_SCROLL_HOLD_MS) return
+    if (!list || !line) return
     list.scrollTo({
       top: line.offsetTop - list.clientHeight / 2 + line.clientHeight / 2,
       behavior: "smooth",
     })
   }, [active])
 
-  const markManual = () => {
-    manualScrollAt.current = Date.now()
-  }
-
   return (
     <ol
       ref={listRef}
-      onWheel={markManual}
-      onTouchMove={markManual}
       className="scrollbar-thin relative min-h-0 flex-1 space-y-1 overflow-y-auto px-4 py-[40%]"
     >
       {lines.map((line, index) => (
