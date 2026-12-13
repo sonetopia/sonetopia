@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react"
-import { cn } from "cn"
-import { MoonStar, TimerOff } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Check, MoonStar, TimerOff } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { SidebarMenuBadge, SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { formatDuration } from "@/lib/library"
 
@@ -31,10 +31,11 @@ function useCountdown(endsAt: number | null) {
   return endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
 }
 
-export function SleepTimerMenu({ className }: { className?: string }) {
+/** Sidebar entry: pick when playback stops; shows the countdown while a timer runs. */
+export function SleepTimerMenu() {
   const { sleepTimer, setSleepTimer } = usePlayer()
+  const { isMobile, setOpenMobile } = useSidebar()
   const remaining = useCountdown(sleepTimer?.kind === "time" ? sleepTimer.endsAt : null)
-  const active = sleepTimer !== null
   const status =
     sleepTimer?.kind === "track"
       ? "End of track"
@@ -42,33 +43,47 @@ export function SleepTimerMenu({ className }: { className?: string }) {
         ? formatDuration(remaining)
         : null
 
+  const choose = (value: number | "track" | null) => {
+    setSleepTimer(value)
+    setOpenMobile(false)
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
-            variant="ghost"
-            size={status ? "sm" : "icon-sm"}
-            aria-label={status ? `Sleep timer: ${status}` : "Sleep timer"}
-            className={cn(active && "text-primary hover:text-primary", className)}
+          <SidebarMenuButton
+            tooltip={status ? `Sleep timer · ${status}` : "Sleep timer"}
+            isActive={sleepTimer !== null}
           />
         }
       >
-        <MoonStar className="size-5" />
-        {status ? <span className="text-xs tabular-nums">{status}</span> : null}
+        <MoonStar />
+        <span>Sleep timer</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-44" sideOffset={4}>
-        <DropdownMenuLabel>Stop playback after</DropdownMenuLabel>
-        {PRESETS.map((preset) => (
-          <DropdownMenuItem key={preset.minutes} onClick={() => setSleepTimer(preset.minutes)}>
-            {preset.label}
+      {status ? <SidebarMenuBadge>{status}</SidebarMenuBadge> : null}
+      <DropdownMenuContent
+        side={isMobile ? "bottom" : "right"}
+        align="start"
+        sideOffset={4}
+        className="w-48"
+      >
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Stop playback after</DropdownMenuLabel>
+          {PRESETS.map((preset) => (
+            <DropdownMenuItem key={preset.minutes} onClick={() => choose(preset.minutes)}>
+              {preset.label}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem onClick={() => choose("track")}>
+            End of this track
+            {sleepTimer?.kind === "track" ? <Check className="ml-auto" /> : null}
           </DropdownMenuItem>
-        ))}
-        <DropdownMenuItem onClick={() => setSleepTimer("track")}>End of this track</DropdownMenuItem>
-        {active ? (
+        </DropdownMenuGroup>
+        {sleepTimer ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setSleepTimer(null)}>
+            <DropdownMenuItem onClick={() => choose(null)}>
               <TimerOff />
               Turn off timer
             </DropdownMenuItem>

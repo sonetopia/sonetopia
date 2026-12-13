@@ -19,7 +19,6 @@ import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
 import { LyricsPanel } from "@/components/player/LyricsPanel"
-import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { AUDIO_KINDS, formatDuration } from "@/lib/library"
 import type { RepeatMode } from "@/lib/playback"
@@ -224,7 +223,6 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
             </div>
 
             <div className="flex items-center gap-2">
-              <SleepTimerMenu />
               <Slider
                 className="w-40"
                 aria-label="Volume"

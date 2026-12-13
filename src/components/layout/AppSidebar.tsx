@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/sidebar"
 import { PlaylistForm } from "@/components/playlist/PlaylistForm"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { Separator } from "@/components/ui/separator"
 import { useLibrary } from "@/lib/library"
 import { useAuth } from "@/lib/auth"
@@ -86,6 +87,9 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              <SidebarMenuItem>
+                <SleepTimerMenu />
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
