@@ -77,10 +77,12 @@ function ErrorRow({ message, onRetry }: { message: string; onRetry: () => void }
 function ResultRow({
   item,
   busy,
+  pending,
   onImport,
 }: {
   item: AudioSearchResult
   busy: boolean
+  pending: boolean
   onImport: (item: AudioSearchResult) => void
 }) {
   const label = item.title?.trim() || item.url
@@ -135,8 +137,8 @@ function ResultRow({
           aria-label={`Import ${label}`}
           onClick={() => onImport(item)}
         >
-          <Download />
-          <span className="hidden sm:inline">Import</span>
+          {pending ? <LoaderCircle className="animate-spin" /> : <Download />}
+          <span className="hidden sm:inline">{pending ? "Fetching..." : "Import"}</span>
         </Button>
       )}
     </li>
@@ -146,12 +148,21 @@ function ResultRow({
 type SearchResultsProps = {
   state: SearchState
   busy: boolean
+  /** URL of the result currently being fetched, if any. */
+  pendingUrl?: string | null
   onImport: (item: AudioSearchResult) => void
   onLoadMore: () => void
   onRetry: () => void
 }
 
-export function SearchResults({ state, busy, onImport, onLoadMore, onRetry }: SearchResultsProps) {
+export function SearchResults({
+  state,
+  busy,
+  pendingUrl,
+  onImport,
+  onLoadMore,
+  onRetry,
+}: SearchResultsProps) {
   const { status, results, error, errorOnMore, hasMore, query } = state
 
   if (status === "idle") return null
@@ -184,7 +195,13 @@ export function SearchResults({ state, busy, onImport, onLoadMore, onRetry }: Se
     <div className="border-t">
       <ul className="flex flex-col divide-y">
         {results.map((item) => (
-          <ResultRow key={item.url} item={item} busy={busy} onImport={onImport} />
+          <ResultRow
+            key={item.url}
+            item={item}
+            busy={busy}
+            pending={pendingUrl === item.url}
+            onImport={onImport}
+          />
         ))}
       </ul>
       {status === "error" ? (

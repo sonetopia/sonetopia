@@ -2,6 +2,8 @@ import type { ComponentPropsWithoutRef, ReactNode } from "react"
 import { Toaster, toast } from "@/components/ui/toast"
 import { SIGN_IN_REQUIRED_MESSAGE } from "@/lib/session"
 
+type ToastText = { title: string; description?: string; type?: "success" | "error" | "info" }
+
 export const notify = {
   success: (
     title: string,
@@ -13,6 +15,31 @@ export const notify = {
     // A 401 already opened the sign-in dialog; a toast on top would be noise.
     if (title === SIGN_IN_REQUIRED_MESSAGE) return
     return toast.add({ title, description, type: "error" })
+  },
+  /**
+   * One toast that shows a spinner while `task` runs, then turns into its result: the
+   * non-blocking alternative to a loading dialog. Same flow as Base UI's `toast.promise`, but a
+   * sign-in failure closes the toast instead (the sign-in dialog already explains it).
+   */
+  promise: async <T,>(
+    task: Promise<T>,
+    options: {
+      loading: Omit<ToastText, "type">
+      success: (result: T) => ToastText
+      error: (cause: unknown) => ToastText
+    }
+  ): Promise<T> => {
+    const id = toast.add({ ...options.loading, type: "loading" })
+    try {
+      const result = await task
+      toast.update(id, { type: "success", ...options.success(result) })
+      return result
+    } catch (cause) {
+      const failure = options.error(cause)
+      if (failure.title === SIGN_IN_REQUIRED_MESSAGE) toast.close(id)
+      else toast.update(id, { type: "error", ...failure })
+      throw cause
+    }
   },
 }
 

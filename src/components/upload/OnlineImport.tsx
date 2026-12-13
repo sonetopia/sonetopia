@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
-import { Download, FileAudio, Link2, LoaderCircle, Search, Upload, X } from "lucide-react"
+import { Download, FileAudio, Link2, Search, Upload, X } from "lucide-react"
 import { fetchAudioByUrl, type AudioSearchResult } from "@/api/audio"
 import { getStorageUsage } from "@/api/auth"
 import { Button } from "@/components/ui/button"
@@ -61,7 +61,9 @@ export function OnlineImport() {
   const [input, setInput] = useState("")
   const [withThumbnail, setWithThumbnail] = useState(true)
   const { state: searchState, search, loadMore, retry, reset, markInLibrary } = useAudioSearch()
+  // URL being fetched; the fetch runs behind a toast so the rest of the app stays usable.
   const [fetching, setFetching] = useState<string | null>(null)
+  const mountedRef = useRef(true)
   const [fetched, setFetched] = useState<FetchedDraft | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -69,15 +71,12 @@ export function OnlineImport() {
   const isLink = URL_LIKE.test(trimmed)
   const busy = fetching !== null || saving
 
-  // The loading dialog blocks interaction, so freeze page scroll behind it too.
   useEffect(() => {
-    if (!fetching) return
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    mountedRef.current = true
     return () => {
-      document.body.style.overflow = previousOverflow
+      mountedRef.current = false
     }
-  }, [fetching])
+  }, [])
 
   // Bring the review form into view once an import finishes (the results list is long).
   const fetchedId = fetched?.tempId
@@ -103,9 +102,25 @@ export function OnlineImport() {
       return
     }
 
-    setFetching(label)
+    setFetching(url)
     try {
-      const audio = await fetchAudioByUrl(url, withThumbnail)
+      const audio = await notify.promise(fetchAudioByUrl(url, withThumbnail), {
+        loading: { title: "Fetching audio...", description: label },
+        success: () =>
+          mountedRef.current
+            ? { title: "Audio ready to review", description: label }
+            : {
+                type: "info",
+                title: "Audio fetched, but the Upload page was closed",
+                description: "Fetch it again to review and save it.",
+              },
+        error: (cause) => ({
+          title: friendlyImportError(
+            cause instanceof Error ? cause.message : "Could not fetch from the provided URL"
+          ),
+        }),
+      })
+      if (!mountedRef.current) return
       setFetched({
         tempId: audio.tempId,
         sourceUrl: url,
@@ -118,11 +133,10 @@ export function OnlineImport() {
         fileSize: audio.fileSize,
         coverFileSize: audio.coverFileSize,
       })
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not fetch from the provided URL"
-      notify.error(friendlyImportError(message))
+    } catch {
+      // the toast already reports the failure
     } finally {
-      setFetching(null)
+      if (mountedRef.current) setFetching(null)
     }
   }
 
@@ -257,7 +271,13 @@ export function OnlineImport() {
           </div>
           <Button type="submit" disabled={busy || searchState.status === "loading" || trimmed.length === 0}>
             {isLink ? <Download /> : <Search />}
-            {isLink ? "Fetch audio" : searchState.status === "loading" ? "Searching..." : "Search"}
+            {fetching
+              ? "Fetching..."
+              : isLink
+                ? "Fetch audio"
+                : searchState.status === "loading"
+                  ? "Searching..."
+                  : "Search"}
           </Button>
         </div>
 
@@ -403,6 +423,7 @@ export function OnlineImport() {
         <SearchResults
           state={searchState}
           busy={busy}
+          pendingUrl={fetching}
           onImport={(item: AudioSearchResult) =>
             void importUrl(item.url, item.title?.trim() || item.url)
           }
@@ -411,26 +432,6 @@ export function OnlineImport() {
         />
       )}
 
-      {fetching ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed inset-0 z-[100] grid place-items-center bg-background/85 px-4 backdrop-blur-sm"
-        >
-          <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-xl border bg-card p-6 text-center shadow-lg">
-            <LoaderCircle className="size-8 animate-spin text-primary" />
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Fetching audio...</p>
-              <p className="text-sm text-muted-foreground">
-                Downloading and preparing the file. Keep this page open.
-              </p>
-            </div>
-            <p className="max-w-full truncate text-xs text-muted-foreground" title={fetching}>
-              {fetching}
-            </p>
-          </div>
-        </div>
-      ) : null}
     </section>
   )
 }
