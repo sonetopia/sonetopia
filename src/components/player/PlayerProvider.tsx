@@ -28,6 +28,7 @@ const SIGNED_URL_REFRESH_MARGIN_MS = 60_000
 /** Cap on how long a URL must stay valid; longer audio relies on error recovery instead. */
 const MAX_PLAY_WINDOW_MS = 30 * 60_000
 const MAX_RECOVERY_ATTEMPTS = 3
+const SLEEP_FADE_MS = 10_000
 
 /**
  * Signed media URLs carry their expiry in `expires` (epoch seconds). The browser keeps issuing
@@ -69,6 +70,8 @@ function playWindowMs(track?: Track) {
   const cap = Math.min(MAX_PLAY_WINDOW_MS, urlLifetimeMs - 2 * SIGNED_URL_REFRESH_MARGIN_MS)
   return Math.max(0, Math.min(seconds * 1000, cap)) + SIGNED_URL_REFRESH_MARGIN_MS
 }
+
+export type SleepTimer = { kind: "time"; endsAt: number } | { kind: "track" } | null
 
 type QueueSnapshot = {
   userId: string
@@ -113,6 +116,9 @@ type PlayerValue = {
   shuffle: boolean
   nowPlayingOpen: boolean
   setNowPlayingOpen: (open: boolean) => void
+  sleepTimer: SleepTimer
+  /** Minutes until playback pauses, "track" to stop after the current one, or null to cancel. */
+  setSleepTimer: (value: number | "track" | null) => void
   playTrack: (track: Track) => void
   playTracks: (tracks: Track[], startIndex?: number, shuffleOverride?: boolean) => void
   toggle: () => void
@@ -149,6 +155,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     repeat: "off",
   })
   const isPlayingRef = useRef(false)
+  const volumeRef = useRef(DEFAULT_PREFS.volume)
+  const sleepRef = useRef<SleepTimer>(null)
   const recoveryRef = useRef({ trackId: "", attempts: 0 })
   const lastTimeRef = useRef({ trackId: "", time: 0 })
 
@@ -165,6 +173,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [position, setPosition] = useState(0)
   const [duration, setDuration] = useState(0)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  const [sleepTimer, setSleepTimerState] = useState<SleepTimer>(null)
 
   const { volume, repeat, shuffle } = prefs
   const queue = useMemo(
@@ -183,6 +192,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     isPlayingRef.current = isPlaying
   }, [isPlaying])
+
+  useEffect(() => {
+    sleepRef.current = sleepTimer
+  }, [sleepTimer])
 
   /**
    * Starts the element. A rejected play() only means "stopped" when the browser refused it
@@ -435,6 +448,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    volumeRef.current = volume
     const audio = audioRef.current
     if (audio) audio.volume = volume
   }, [volume])
@@ -475,6 +489,60 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => setIsPlaying(false))
   }, [getSignedUrl, playAudio])
+
+  const stopForSleep = useCallback(() => {
+    const audio = audioRef.current
+    if (audio) {
+      audio.pause()
+      audio.volume = volumeRef.current
+    }
+    sleepRef.current = null
+    setSleepTimerState(null)
+    setIsPlaying(false)
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"
+  }, [])
+
+  const setSleepTimer = useCallback((value: number | "track" | null) => {
+    const timer: SleepTimer =
+      value === null
+        ? null
+        : value === "track"
+          ? { kind: "track" }
+          : { kind: "time", endsAt: Date.now() + value * 60_000 }
+    sleepRef.current = timer
+    setSleepTimerState(timer)
+    // undo a fade that was in progress
+    const audio = audioRef.current
+    if (audio) audio.volume = volumeRef.current
+  }, [])
+
+  /** Runs on every timeupdate: timeupdate keeps firing in a backgrounded tab, timers may not. */
+  const tickSleepTimer = useCallback(
+    (audio: HTMLAudioElement) => {
+      const timer = sleepRef.current
+      if (timer?.kind !== "time") return
+      const left = timer.endsAt - Date.now()
+      if (left <= 0) stopForSleep()
+      // iOS ignores element volume, so the fade only happens elsewhere; the stop still works
+      else if (left < SLEEP_FADE_MS) audio.volume = volumeRef.current * (left / SLEEP_FADE_MS)
+    },
+    [stopForSleep]
+  )
+
+  // Backup for when nothing is playing (no timeupdate): end the timer on time anyway.
+  useEffect(() => {
+    if (sleepTimer?.kind !== "time") return
+    const id = window.setTimeout(stopForSleep, Math.max(0, sleepTimer.endsAt - Date.now()))
+    return () => window.clearTimeout(id)
+  }, [sleepTimer, stopForSleep])
+
+  const handleEnded = useCallback(() => {
+    if (sleepRef.current?.kind === "track") {
+      stopForSleep()
+      return
+    }
+    next()
+  }, [next, stopForSleep])
 
   // OS / lock-screen controls keep working while the tab is in the background
   useEffect(() => {
@@ -669,6 +737,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       shuffle,
       nowPlayingOpen,
       setNowPlayingOpen,
+      sleepTimer,
+      setSleepTimer,
       playTrack,
       playTracks,
       toggle,
@@ -699,6 +769,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       shuffle,
       nowPlayingOpen,
       setNowPlayingOpen,
+      sleepTimer,
+      setSleepTimer,
       playTrack,
       playTracks,
       toggle,
@@ -724,12 +796,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       {children}
       <audio
         ref={audioRef}
-        loop={repeat === "one"}
+        loop={repeat === "one" && sleepTimer?.kind !== "track"}
         preload="auto"
         onTimeUpdate={(event) => {
           const audio = event.currentTarget
           setPosition(audio.currentTime)
           if (current) lastTimeRef.current = { trackId: current.id, time: audio.currentTime }
+          tickSleepTimer(audio)
         }}
         onLoadedMetadata={(event) => {
           const total = event.currentTarget.duration
@@ -758,7 +831,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           setIsPlaying(false)
         }}
         onError={recoverFromError}
-        onEnded={next}
+        onEnded={handleEnded}
       />
     </PlayerContext.Provider>
   )
