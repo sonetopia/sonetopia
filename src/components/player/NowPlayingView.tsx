@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type DragEvent } from "react"
 import { cn } from "cn"
 import {
   ChevronDown,
+  ListMusic,
+  MicVocal,
   Pause,
   Play,
   Repeat,
@@ -30,6 +32,11 @@ const REPEAT_LABEL: Record<RepeatMode, string> = {
 }
 
 const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : "0:00")
+const PANELS = [
+  { key: "queue", label: "Queue", icon: ListMusic },
+  { key: "lyrics", label: "Lyrics", icon: MicVocal },
+] as const
+
 const QUEUE_ROW_HEIGHT = 60
 const QUEUE_OVERSCAN = 6
 
@@ -236,33 +243,43 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
           </section>
 
           <aside className="flex min-h-0 flex-1 flex-col border-t lg:w-96 lg:flex-none lg:border-t-0 lg:border-l">
-            <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
-              <div className="flex flex-col gap-1">
-                <div role="tablist" aria-label="Side panel" className="flex gap-1">
-                  {(["queue", "lyrics"] as const).map((key) => (
-                    <Button
-                      key={key}
-                      role="tab"
-                      aria-selected={panel === key}
-                      variant={panel === key ? "secondary" : "ghost"}
-                      size="xs"
-                      onClick={() => setPanel(key)}
-                    >
-                      {key === "queue" ? "Queue" : "Lyrics"}
-                    </Button>
-                  ))}
-                </div>
-                {panel === "queue" ? (
-                  <p className="text-xs text-muted-foreground">
-                    {queue.length} track{queue.length === 1 ? "" : "s"} · position {currentIndex + 1}
-                  </p>
-                ) : null}
+            <div className="shrink-0 px-3 pt-3 pb-1">
+              <div
+                role="tablist"
+                aria-label="Side panel"
+                className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+              >
+                {PANELS.map(({ key, label, icon: Icon }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={panel === key}
+                    onClick={() => setPanel(key)}
+                    className={cn(
+                      "flex h-8 items-center justify-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      panel === key && "bg-background text-foreground shadow-sm"
+                    )}
+                  >
+                    <Icon className="size-4" />
+                    {label}
+                  </button>
+                ))}
               </div>
-              {panel === "queue" && queue.length > 0 ? (
-                <Button variant="ghost" size="xs" onClick={clearQueue}>
-                  <X />
-                  Clear
-                </Button>
+              {panel === "queue" ? (
+                <div className="flex h-9 items-center justify-between gap-2 pl-1">
+                  <p className="truncate text-xs text-muted-foreground tabular-nums">
+                    {queue.length > 0
+                      ? `Playing ${currentIndex + 1} of ${queue.length}`
+                      : "Queue is empty"}
+                  </p>
+                  {queue.length > 0 ? (
+                    <Button variant="ghost" size="xs" onClick={clearQueue}>
+                      <X />
+                      Clear
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             {panel === "lyrics" ? <LyricsPanel /> : null}
