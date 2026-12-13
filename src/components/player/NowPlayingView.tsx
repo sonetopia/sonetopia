@@ -18,6 +18,7 @@ import { Slider } from "@/components/ui/slider"
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
+import { LyricsPanel } from "@/components/player/LyricsPanel"
 import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { AUDIO_KINDS, formatDuration } from "@/lib/library"
@@ -66,9 +67,10 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
   const [queueViewportHeight, setQueueViewportHeight] = useState(480)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
+  const [panel, setPanel] = useState<"queue" | "lyrics">("queue")
 
   useEffect(() => {
-    if (!open) return
+    if (!open || panel !== "queue") return
     const list = queueRef.current
     if (!list) return
 
@@ -86,7 +88,7 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [open, currentIndex])
+  }, [open, currentIndex, panel])
 
   if (!current) return null
 
@@ -237,20 +239,37 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
 
           <aside className="flex min-h-0 flex-1 flex-col border-t lg:w-96 lg:flex-none lg:border-t-0 lg:border-l">
             <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
-              <div>
-                <p className="text-sm font-medium">Queue</p>
-                <p className="text-xs text-muted-foreground">
-                  {queue.length} track{queue.length === 1 ? "" : "s"} · position {currentIndex + 1}
-                </p>
+              <div className="flex flex-col gap-1">
+                <div role="tablist" aria-label="Side panel" className="flex gap-1">
+                  {(["queue", "lyrics"] as const).map((key) => (
+                    <Button
+                      key={key}
+                      role="tab"
+                      aria-selected={panel === key}
+                      variant={panel === key ? "secondary" : "ghost"}
+                      size="xs"
+                      onClick={() => setPanel(key)}
+                    >
+                      {key === "queue" ? "Queue" : "Lyrics"}
+                    </Button>
+                  ))}
+                </div>
+                {panel === "queue" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {queue.length} track{queue.length === 1 ? "" : "s"} · position {currentIndex + 1}
+                  </p>
+                ) : null}
               </div>
-              {queue.length > 0 ? (
+              {panel === "queue" && queue.length > 0 ? (
                 <Button variant="ghost" size="xs" onClick={clearQueue}>
                   <X />
                   Clear
                 </Button>
               ) : null}
             </div>
+            {panel === "lyrics" ? <LyricsPanel /> : null}
             <ul
+              hidden={panel !== "queue"}
               ref={queueRef}
               onScroll={(event) => setQueueScrollTop(event.currentTarget.scrollTop)}
               className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3"
