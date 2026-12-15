@@ -1,4 +1,5 @@
-import { Outlet } from "react-router-dom"
+import { useEffect, useRef } from "react"
+import { Outlet, useNavigate } from "react-router-dom"
 import { LoaderCircle } from "lucide-react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { cn } from "cn"
@@ -8,10 +9,25 @@ import { PlayerBar } from "@/components/player/PlayerBar"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { Brand } from "@/components/shared"
 import { useAuth } from "@/lib/auth"
+import { NOW_PLAYING_PATH } from "@/lib/routes"
+
+/** The player lives above the router, so it asks for the full player and the router opens it. */
+function useSurfaceNowPlaying() {
+  const { nowPlayingRequest } = usePlayer()
+  const navigate = useNavigate()
+  const handled = useRef(nowPlayingRequest)
+
+  useEffect(() => {
+    if (nowPlayingRequest === handled.current) return
+    handled.current = nowPlayingRequest
+    navigate(NOW_PLAYING_PATH)
+  }, [nowPlayingRequest, navigate])
+}
 
 export function AppShell() {
   const { current } = usePlayer()
   const { loading } = useAuth()
+  useSurfaceNowPlaying()
 
   if (loading) {
     return (

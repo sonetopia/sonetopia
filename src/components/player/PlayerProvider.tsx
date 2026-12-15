@@ -117,8 +117,9 @@ type PlayerValue = {
   volume: number
   repeat: RepeatMode
   shuffle: boolean
-  nowPlayingOpen: boolean
-  setNowPlayingOpen: (open: boolean) => void
+  /** Bumps each time playback asks to surface the full player; the router reacts to it. */
+  nowPlayingRequest: number
+  requestNowPlaying: () => void
   sleepTimer: SleepTimer
   /** Minutes until playback pauses, "track" to stop after the current one, or null to cancel. */
   setSleepTimer: (value: number | "track" | null) => void
@@ -175,7 +176,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [playbackSrc, setPlaybackSrc] = useState<{ trackId: string; url: string } | null>(null)
   const [position, setPosition] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  const [nowPlayingRequest, setNowPlayingRequest] = useState(0)
+  const requestNowPlaying = useCallback(() => setNowPlayingRequest((n) => n + 1), [])
   const [sleepTimer, setSleepTimerState] = useState<SleepTimer>(null)
 
   const { volume, repeat, shuffle } = prefs
@@ -260,12 +262,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     (tracks: Track[], startIndex = 0, shuffleOverride = shuffle) => {
       if (tracks.length === 0) return
       // surface the full player when playback starts from an empty state
-      if (currentIndex < 0) setNowPlayingOpen(true)
+      if (currentIndex < 0) requestNowPlaying()
       setQueue(shuffleOverride ? shuffleWithFirst(tracks, startIndex) : tracks)
       setCurrentIndex(shuffleOverride ? 0 : startIndex)
       setIsPlaying(true)
     },
-    [shuffle, currentIndex]
+    [shuffle, currentIndex, requestNowPlaying]
   )
 
   const playTrack = useCallback((track: Track) => playTracks([track], 0), [playTracks])
@@ -739,8 +741,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       volume,
       repeat,
       shuffle,
-      nowPlayingOpen,
-      setNowPlayingOpen,
+      nowPlayingRequest,
+      requestNowPlaying,
       sleepTimer,
       setSleepTimer,
       playTrack,
@@ -771,8 +773,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       volume,
       repeat,
       shuffle,
-      nowPlayingOpen,
-      setNowPlayingOpen,
+      nowPlayingRequest,
+      requestNowPlaying,
       sleepTimer,
       setSleepTimer,
       playTrack,

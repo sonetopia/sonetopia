@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AuthDialogProvider } from "@/components/auth/AuthDialog"
 import { AppShell } from "@/components/layout/AppShell"
 import { PublicShell } from "@/components/layout/PublicShell"
+import { NowPlayingView } from "@/components/player/NowPlayingView"
 import { PlayerProvider } from "@/components/player/PlayerProvider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NotificationToast } from "@/components/ui/notification-toast"
@@ -18,6 +19,7 @@ import { UploadPage } from "@/pages/UploadPage"
 import { VerifyEmailPage } from "@/pages/VerifyEmailPage"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { LibraryProvider } from "@/lib/library"
+import { NOW_PLAYING_PATH } from "@/lib/routes"
 
 function SessionProviders({ children }: { children: ReactNode }) {
   const { user } = useAuth()
@@ -51,6 +53,9 @@ function App() {
                       <Route path="/queue" element={<QueuePage />} />
                       <Route path="/upload" element={<UploadPage />} />
                     </Route>
+
+                    {/* Full-screen player: no sidebar or mini bar, audio keeps playing underneath */}
+                    <Route path={NOW_PLAYING_PATH} element={<NowPlayingView />} />
 
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>

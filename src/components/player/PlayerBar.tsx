@@ -15,9 +15,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover } from "@/components/shared"
-import { NowPlayingView } from "@/components/player/NowPlayingView"
+import { useNavigate } from "react-router-dom"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { NOW_PLAYING_PATH } from "@/lib/routes"
 import type { RepeatMode } from "@/lib/playback"
 
 const REPEAT_LABEL: Record<RepeatMode, string> = {
@@ -35,8 +36,6 @@ export function PlayerBar() {
     volume,
     repeat,
     shuffle,
-    nowPlayingOpen,
-    setNowPlayingOpen,
     toggle,
     next,
     previous,
@@ -45,6 +44,8 @@ export function PlayerBar() {
     toggleShuffle,
     cycleRepeat,
   } = usePlayer()
+  const navigate = useNavigate()
+  const openFullPlayer = () => navigate(NOW_PLAYING_PATH)
   const isMobile = useIsMobile(640)
   const barRef = useRef<HTMLDivElement>(null)
   const [scrub, setScrub] = useState<number | null>(null)
@@ -106,7 +107,7 @@ export function PlayerBar() {
 
           <button
             type="button"
-            onClick={() => setNowPlayingOpen(true)}
+            onClick={openFullPlayer}
             aria-label="Open full player"
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 sm:justify-center sm:px-2"
           >
@@ -165,7 +166,7 @@ export function PlayerBar() {
                 variant="ghost"
                 size="icon-lg"
                 aria-label="Open full player"
-                onClick={() => setNowPlayingOpen(true)}
+                onClick={openFullPlayer}
               >
                 <Maximize2 className="size-5" />
               </Button>
@@ -173,8 +174,6 @@ export function PlayerBar() {
           )}
         </div>
       </div>
-
-      <NowPlayingView open={nowPlayingOpen} onOpenChange={setNowPlayingOpen} />
     </>
   )
 }
