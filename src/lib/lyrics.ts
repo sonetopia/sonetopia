@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { Track } from "@/lib/library"
 
 const LRCLIB_API = "https://lrclib.net/api"
@@ -12,7 +12,7 @@ export type Lyrics =
   | { kind: "plain"; text: string }
   | { kind: "instrumental" }
 
-type LrclibRecord = {
+export type LrclibRecord = {
   id: number
   trackName: string
   artistName: string
@@ -85,7 +85,7 @@ export function lookupTerms(track: Pick<Track, "title" | "artist">) {
   return { title, artist, fallbackArtist: null }
 }
 
-function toLyrics(record: LrclibRecord): Lyrics | null {
+export function toLyrics(record: LrclibRecord): Lyrics | null {
   if (record.instrumental) return { kind: "instrumental" }
   if (record.syncedLyrics?.trim()) {
     const lines = parseLrc(record.syncedLyrics)
@@ -107,16 +107,94 @@ function closest(records: LrclibRecord[], duration: number): LrclibRecord | unde
     })[0]
 }
 
-async function search(params: Record<string, string>) {
-  const response = await fetch(`${LRCLIB_API}/search?${new URLSearchParams(params)}`)
-  if (!response.ok) throw new Error(`Lyrics lookup failed (${response.status})`)
-  return (await response.json()) as LrclibRecord[]
+/** Sent so LRCLIB can tell this app apart (it raises the anonymous rate limit). */
+const LRCLIB_CLIENT = import.meta.env.VITE_LRCLIB_CLIENT || "Sonetopia (web)"
+const DEFAULT_RETRY_AFTER_S = { 429: 30, 503: 1 } as const
+
+/** LRCLIB asked us to slow down; nothing is sent to it before `retryAt`. */
+export class LyricsRateLimitedError extends Error {
+  readonly retryAt: number
+  constructor(retryAt: number) {
+    super("LRCLIB is busy right now")
+    this.name = "LyricsRateLimitedError"
+    this.retryAt = retryAt
+  }
 }
 
-// Per session: the same track is looked up once, misses included.
-const cache = new Map<string, Promise<Lyrics | null>>()
+let blockedUntil = 0
 
-async function lookup(track: Track): Promise<Lyrics | null> {
+/**
+ * Every LRCLIB call goes through here: it identifies the client and honours `Retry-After`
+ * (with jitter, as LRCLIB asks), globally, so a busy moment does not turn into a ban.
+ * Returns null for 404.
+ */
+async function lrclib<T>(path: string): Promise<T | null> {
+  if (Date.now() < blockedUntil) throw new LyricsRateLimitedError(blockedUntil)
+
+  const response = await fetch(`${LRCLIB_API}${path}`, { headers: { "Lrclib-Client": LRCLIB_CLIENT } })
+  if (response.status === 429 || response.status === 503) {
+    const header = Number(response.headers.get("Retry-After"))
+    const seconds = Number.isFinite(header) && header > 0 ? header : DEFAULT_RETRY_AFTER_S[response.status]
+    blockedUntil = Date.now() + seconds * 1000 * (1 + Math.random() * 0.3)
+    throw new LyricsRateLimitedError(blockedUntil)
+  }
+  if (response.status === 404) return null
+  // under heavy load the network edge may answer with an HTML page
+  if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) {
+    throw new Error(`Lyrics lookup failed (${response.status})`)
+  }
+  return (await response.json()) as T
+}
+
+async function search(params: Record<string, string>) {
+  return (await lrclib<LrclibRecord[]>(`/search?${new URLSearchParams(params)}`)) ?? []
+}
+
+/* ---------- persistent record cache (survives reloads; keyed by LRCLIB id) ---------- */
+
+const RECORD_CACHE_KEY = "sonetopia:lyrics"
+const RECORD_CACHE_LIMIT = 150
+
+type RecordCache = Record<string, { record: LrclibRecord; at: number }>
+
+function readRecordCache(): RecordCache {
+  try {
+    return JSON.parse(localStorage.getItem(RECORD_CACHE_KEY) ?? "{}") as RecordCache
+  } catch {
+    return {}
+  }
+}
+
+function cachedRecord(id: number): LrclibRecord | null {
+  return readRecordCache()[id]?.record ?? null
+}
+
+function rememberRecord(record: LrclibRecord) {
+  try {
+    const cache = readRecordCache()
+    cache[record.id] = { record, at: Date.now() }
+    const entries = Object.entries(cache)
+    if (entries.length > RECORD_CACHE_LIMIT) {
+      entries.sort(([, a], [, b]) => b.at - a.at)
+      localStorage.setItem(RECORD_CACHE_KEY, JSON.stringify(Object.fromEntries(entries.slice(0, RECORD_CACHE_LIMIT))))
+      return
+    }
+    localStorage.setItem(RECORD_CACHE_KEY, JSON.stringify(cache))
+  } catch {
+    // storage full or disabled: lyrics still work, just without the reload cache
+  }
+}
+
+async function recordById(id: number): Promise<LrclibRecord | null> {
+  const cached = cachedRecord(id)
+  if (cached) return cached
+  const record = await lrclib<LrclibRecord>(`/get/${id}`)
+  if (record) rememberRecord(record)
+  return record
+}
+
+/** Automatic match from the track's title, artist and duration (up to three searches). */
+async function findMatch(track: Track): Promise<LrclibRecord | null> {
   const { title, artist, fallbackArtist } = lookupTerms(track)
   if (!title) return null
 
@@ -129,16 +207,67 @@ async function lookup(track: Track): Promise<Lyrics | null> {
 
   for (const params of attempts) {
     const match = closest(await search(params), track.duration)
-    if (match) return toLyrics(match)
+    if (match) {
+      rememberRecord(match)
+      return match
+    }
   }
   return null
 }
 
-export function getLyrics(track: Track): Promise<Lyrics | null> {
-  const key = `${track.id}:${track.title}:${track.artist}`
+/** Free-text search for the "Choose lyrics" dialog (LRCLIB returns at most 20). */
+export async function searchLyrics(query: string): Promise<LrclibRecord[]> {
+  const q = query.trim()
+  if (!q) return []
+  const records = await search({ q })
+  return records.filter((record) => record.instrumental || toLyrics(record) !== null)
+}
+
+/** The record the user picked, cached so the panel can show it straight away. */
+export function rememberLyricsRecord(record: LrclibRecord) {
+  rememberRecord(record)
+}
+
+export type ResolvedLyrics = {
+  lyrics: Lyrics | null
+  /** LRCLIB id the lyrics came from (null when none). */
+  recordId: number | null
+  /** A new automatic match worth storing on the track. */
+  matched: boolean
+}
+
+async function resolve(track: Track): Promise<ResolvedLyrics> {
+  // the user said this track has no lyrics
+  if (track.lyricsPinned && track.lrclibId == null) {
+    return { lyrics: null, recordId: null, matched: false }
+  }
+  if (track.lrclibId != null) {
+    const record = await recordById(track.lrclibId)
+    if (record) return { lyrics: toLyrics(record), recordId: record.id, matched: false }
+    // the stored record is gone; a pinned choice stays as is, an automatic one is re-matched
+    if (track.lyricsPinned) return { lyrics: null, recordId: null, matched: false }
+  }
+  const match = await findMatch(track)
+  return {
+    lyrics: match ? toLyrics(match) : null,
+    recordId: match?.id ?? null,
+    matched: match !== null && match.id !== track.lrclibId,
+  }
+}
+
+const lyricsKey = (track: Track) =>
+  `${track.id}:${track.title}:${track.artist}:${track.lrclibId ?? ""}:${track.lyricsPinned ? 1 : 0}`
+
+// Per session: the same track is resolved once, misses included.
+const cache = new Map<string, Promise<ResolvedLyrics>>()
+// Automatic matches already handed to `onMatch`, so each is stored once.
+const reportedMatches = new Set<string>()
+
+export function getLyrics(track: Track): Promise<ResolvedLyrics> {
+  const key = lyricsKey(track)
   const cached = cache.get(key)
   if (cached) return cached
-  const request = lookup(track)
+  const request = resolve(track)
   cache.set(key, request)
   // a failed lookup can be retried next time
   request.catch(() => cache.delete(key))
@@ -147,28 +276,50 @@ export function getLyrics(track: Track): Promise<Lyrics | null> {
 
 export type LyricsState =
   | { status: "idle" | "loading" }
-  | { status: "ready"; lyrics: Lyrics | null }
-  | { status: "error" }
+  | { status: "ready"; lyrics: Lyrics | null; recordId: number | null }
+  | { status: "error"; retryAt: number | null }
 
-/** Lyrics for `track`, fetched only while `enabled` (e.g. the lyrics panel is visible). */
-export function useLyrics(track: Track | undefined, enabled: boolean) {
+/**
+ * Lyrics for `track`, fetched only while `enabled` (e.g. the lyrics panel is visible).
+ * `onMatch` receives a new automatic match so it can be stored with the track.
+ */
+export function useLyrics(
+  track: Track | undefined,
+  enabled: boolean,
+  onMatch?: (track: Track, recordId: number) => void
+) {
   const [state, setState] = useState<{ key: string; value: LyricsState }>({
     key: "",
     value: { status: "idle" },
   })
   const [attempt, setAttempt] = useState(0)
-  const key = track ? `${track.id}:${track.title}:${track.artist}:${attempt}` : ""
+  const key = track ? `${lyricsKey(track)}:${attempt}` : ""
+  const onMatchRef = useRef(onMatch)
+  useEffect(() => {
+    onMatchRef.current = onMatch
+  }, [onMatch])
 
   useEffect(() => {
     if (!enabled || !track) return
     // Requests are small and cached, so a stale one is left to finish and simply ignored.
     let stale = false
     getLyrics(track).then(
-      (lyrics) => {
-        if (!stale) setState({ key, value: { status: "ready", lyrics } })
+      (resolved) => {
+        const matchKey = `${track.id}:${resolved.recordId}`
+        if (resolved.matched && resolved.recordId !== null && !reportedMatches.has(matchKey)) {
+          reportedMatches.add(matchKey)
+          onMatchRef.current?.(track, resolved.recordId)
+        }
+        if (!stale) {
+          setState({
+            key,
+            value: { status: "ready", lyrics: resolved.lyrics, recordId: resolved.recordId },
+          })
+        }
       },
-      () => {
-        if (!stale) setState({ key, value: { status: "error" } })
+      (cause: unknown) => {
+        const retryAt = cause instanceof LyricsRateLimitedError ? cause.retryAt : null
+        if (!stale) setState({ key, value: { status: "error", retryAt } })
       }
     )
     return () => {

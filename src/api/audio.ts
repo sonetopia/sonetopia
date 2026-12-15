@@ -14,6 +14,10 @@ export type AudioResponse = {
   createdAt: string
   updatedAt: string
   signedUrl: string | null
+  /** LRCLIB record holding this audio's lyrics. */
+  lrclibId?: number | null
+  /** True when the user chose `lrclibId` (or "no lyrics") themselves. */
+  lyricsPinned?: boolean | null
 }
 
 export type AudioCoverResponse = {
@@ -174,6 +178,21 @@ export async function updateAudio(id: string, input: UpdateAudioInput) {
     body: toFormData(input),
   })
   if (!updated) throw new Error("Update failed")
+  return updated
+}
+
+export type AudioLyricsInput = {
+  lrclibId: number | null
+  pinned: boolean
+}
+
+export async function updateAudioLyrics(id: string, input: AudioLyricsInput) {
+  const updated = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}/lyrics`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  })
+  if (!updated) throw new Error("Could not save the lyrics choice")
   return updated
 }
 

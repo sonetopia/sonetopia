@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { activeLineIndex, cleanArtist, cleanTitle, lookupTerms, parseLrc } from "@/lib/lyrics"
 
 describe("parseLrc", () => {
@@ -44,5 +44,86 @@ describe("metadata cleanup", () => {
       artist: "Band",
       fallbackArtist: "Uploader",
     })
+  })
+})
+
+describe("getLyrics (network)", () => {
+  const record = {
+    id: 42,
+    trackName: "Song",
+    artistName: "Band",
+    albumName: null,
+    duration: 200,
+    instrumental: false,
+    plainLyrics: "la la",
+    syncedLyrics: "[00:01.00]la la",
+  }
+  const baseTrack = {
+    id: "t1",
+    title: "Song",
+    artist: "Band",
+    album: "",
+    kind: "music" as const,
+    duration: 200,
+    tags: [],
+    addedAt: "2026-01-01",
+  }
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json", ...headers },
+    })
+
+  // fresh module per test: the rate-limit block and caches are module state
+  async function load() {
+    vi.resetModules()
+    return import("@/lib/lyrics")
+  }
+
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("does not call LRCLIB for a track marked as having no lyrics", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const { getLyrics } = await load()
+    const result = await getLyrics({ ...baseTrack, lrclibId: null, lyricsPinned: true })
+    expect(result.lyrics).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("loads a stored id with one request and serves it from storage afterwards", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(record))
+    vi.stubGlobal("fetch", fetchMock)
+    const { getLyrics } = await load()
+
+    const first = await getLyrics({ ...baseTrack, lrclibId: 42 })
+    expect(first.lyrics?.kind).toBe("synced")
+    expect(first.matched).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/get/42")
+
+    const again = await (await load()).getLyrics({ ...baseTrack, id: "t2", lrclibId: 42 })
+    expect(again.recordId).toBe(42)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("reports a new automatic match", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json([record])))
+    const { getLyrics } = await load()
+    const result = await getLyrics(baseTrack)
+    expect(result).toMatchObject({ recordId: 42, matched: true })
+  })
+
+  it("honours Retry-After and sends nothing until it passes", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({}, 429, { "Retry-After": "60" }))
+    vi.stubGlobal("fetch", fetchMock)
+    const { getLyrics, LyricsRateLimitedError } = await load()
+
+    await expect(getLyrics(baseTrack)).rejects.toBeInstanceOf(LyricsRateLimitedError)
+    await expect(getLyrics({ ...baseTrack, id: "t3" })).rejects.toBeInstanceOf(
+      LyricsRateLimitedError
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

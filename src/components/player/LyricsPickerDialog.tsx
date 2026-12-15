@@ -1,0 +1,276 @@
+import { useEffect, useState, type FormEvent } from "react"
+import { cn } from "cn"
+import { Check, LoaderCircle, Search } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { notify } from "@/components/ui/notification-toast"
+import { formatDuration, useLibrary, type Track } from "@/lib/library"
+import {
+  LyricsRateLimitedError,
+  lookupTerms,
+  rememberLyricsRecord,
+  searchLyrics,
+  toLyrics,
+  type LrclibRecord,
+} from "@/lib/lyrics"
+
+/** Within this many seconds a record most likely is the same recording. */
+const CLOSE_DURATION_S = 3
+const PREVIEW_LINES = 4
+
+type SearchState =
+  | { status: "loading" }
+  | { status: "ready"; records: LrclibRecord[] }
+  | { status: "error"; message: string }
+
+function initialQuery(track: Track) {
+  const { title, artist } = lookupTerms(track)
+  return [artist, title].filter(Boolean).join(" ")
+}
+
+function previewLines(record: LrclibRecord): string[] {
+  const lyrics = toLyrics(record)
+  if (!lyrics || lyrics.kind === "instrumental") return []
+  const lines =
+    lyrics.kind === "synced" ? lyrics.lines.map((line) => line.text) : lyrics.text.split(/\r?\n/)
+  return lines.filter((line) => line.trim()).slice(0, PREVIEW_LINES)
+}
+
+function durationDelta(record: LrclibRecord, track: Track) {
+  if (!(track.duration > 0)) return null
+  const delta = Math.round(record.duration - track.duration)
+  return { label: delta === 0 ? "Same length" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)}s`, close: Math.abs(delta) <= CLOSE_DURATION_S }
+}
+
+type LyricsPickerDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  track: Track
+  /** The LRCLIB record shown right now, if any. */
+  currentRecordId: number | null
+}
+
+/** Lets the user replace wrong lyrics, mark a track as having none, or go back to automatic. */
+export function LyricsPickerDialog({ open, onOpenChange, track, currentRecordId }: LyricsPickerDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[85svh] flex-col sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Choose lyrics</DialogTitle>
+          <DialogDescription className="truncate">
+            For “{track.title}” · {formatDuration(track.duration)}
+          </DialogDescription>
+        </DialogHeader>
+        {open ? (
+          <PickerBody
+            key={track.id}
+            track={track}
+            currentRecordId={currentRecordId}
+            onDone={() => onOpenChange(false)}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PickerBody({
+  track,
+  currentRecordId,
+  onDone,
+}: {
+  track: Track
+  currentRecordId: number | null
+  onDone: () => void
+}) {
+  const { setTrackLyrics } = useLibrary()
+  const [query, setQuery] = useState(() => initialQuery(track))
+  const [submitted, setSubmitted] = useState(query)
+  const [search, setSearch] = useState<{ query: string; state: SearchState } | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(currentRecordId)
+  const [saving, setSaving] = useState(false)
+
+  // One request per submitted query (never per keystroke): LRCLIB rate-limits by IP.
+  useEffect(() => {
+    let stale = false
+    searchLyrics(submitted).then(
+      (records) => {
+        if (!stale) setSearch({ query: submitted, state: { status: "ready", records } })
+      },
+      (cause: unknown) => {
+        const message =
+          cause instanceof LyricsRateLimitedError
+            ? "LRCLIB is busy right now. Try again in a moment."
+            : "Could not search lyrics. Check your connection and try again."
+        if (!stale) setSearch({ query: submitted, state: { status: "error", message } })
+      }
+    )
+    return () => {
+      stale = true
+    }
+  }, [submitted])
+
+  const state: SearchState =
+    search && search.query === submitted ? search.state : { status: "loading" }
+  const records = state.status === "ready" ? state.records : []
+  const selected = records.find((record) => record.id === selectedId) ?? null
+
+  function handleSearch(event: FormEvent) {
+    event.preventDefault()
+    const next = query.trim()
+    if (!next) return
+    // re-submitting the same text retries it
+    if (next === submitted) setSearch(null)
+    setSubmitted(next)
+  }
+
+  async function save(input: { lrclibId: number | null; pinned: boolean }, message: string) {
+    setSaving(true)
+    try {
+      await setTrackLyrics(track.id, input)
+      notify.success(message)
+      onDone()
+    } catch (cause) {
+      notify.error(cause instanceof Error ? cause.message : "Could not save the lyrics choice")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function applySelected() {
+    if (!selected) return
+    rememberLyricsRecord(selected)
+    void save({ lrclibId: selected.id, pinned: true }, "Lyrics updated")
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <form className="flex gap-2" onSubmit={handleSearch}>
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Search lyrics"
+            value={query}
+            maxLength={200}
+            className="pl-9"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <Button type="submit" variant="outline" disabled={!query.trim() || state.status === "loading"}>
+          Search
+        </Button>
+      </form>
+
+      <div className="scrollbar-none -mx-1 min-h-32 flex-1 overflow-y-auto px-1">
+        {state.status === "loading" ? (
+          <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" />
+            Searching LRCLIB…
+          </p>
+        ) : state.status === "error" ? (
+          <p role="alert" className="py-8 text-center text-sm text-muted-foreground">
+            {state.message}
+          </p>
+        ) : records.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            No lyrics found. Try other words, like just the song title.
+          </p>
+        ) : (
+          <ul role="listbox" aria-label="Lyrics results" className="flex flex-col gap-1">
+            {records.map((record) => {
+              const delta = durationDelta(record, track)
+              const active = record.id === selectedId
+              return (
+                <li key={record.id} role="option" aria-selected={active}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(record.id)}
+                    className={cn(
+                      "flex w-full items-start gap-2 rounded-lg border border-transparent p-2 text-left transition-colors hover:bg-accent/60",
+                      active && "border-primary/40 bg-accent/60"
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{record.trackName}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {[record.artistName, record.albumName].filter(Boolean).join(" · ")}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <Badge variant="secondary">
+                          {record.instrumental ? "Instrumental" : record.syncedLyrics ? "Synced" : "Plain"}
+                        </Badge>
+                        {delta ? (
+                          <Badge
+                            variant="outline"
+                            className={cn(!delta.close && "border-amber-500/50 text-amber-700 dark:text-amber-400")}
+                            title="Length compared with this track"
+                          >
+                            {delta.label}
+                          </Badge>
+                        ) : null}
+                        {record.id === currentRecordId ? (
+                          <span className="text-[11px] text-muted-foreground">Current</span>
+                        ) : null}
+                      </div>
+                    </div>
+                    {active ? <Check className="mt-0.5 size-4 shrink-0 text-primary" /> : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+
+      {selected && previewLines(selected).length > 0 ? (
+        <div className="shrink-0 rounded-lg bg-muted/60 p-3 text-sm leading-relaxed text-muted-foreground">
+          {previewLines(selected).map((line, index) => (
+            <p key={index} className="truncate">
+              {line}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      <DialogFooter className="items-stretch sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {track.lyricsPinned ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => void save({ lrclibId: null, pinned: false }, "Lyrics set back to automatic")}
+            >
+              Reset to automatic
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={saving}
+            onClick={() => void save({ lrclibId: null, pinned: true }, "Marked as having no lyrics")}
+          >
+            No lyrics
+          </Button>
+        </div>
+        <Button
+          type="button"
+          disabled={!selected || saving || (selected.id === currentRecordId && track.lyricsPinned)}
+          onClick={applySelected}
+        >
+          {saving ? "Saving..." : "Use these lyrics"}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}

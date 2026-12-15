@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
+import { useLibrary, type Track } from "@/lib/library"
 import { activeLineIndex, useLyrics, type LyricLine } from "@/lib/lyrics"
 
 function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
@@ -57,13 +59,33 @@ function Message({ children }: { children: ReactNode }) {
 
 export function LyricsPanel() {
   const { current } = usePlayer()
-  const { state, retry } = useLyrics(current, true)
+  const { setTrackLyrics } = useLibrary()
+  const [pickerOpen, setPickerOpen] = useState(false)
+  // Store a new automatic match, so next time the lyrics load by id in one request.
+  const saveMatch = useCallback(
+    (track: Track, recordId: number) => {
+      void setTrackLyrics(track.id, { lrclibId: recordId, pinned: false }).catch(() => {
+        // not critical: the match is simply looked up again next time
+      })
+    },
+    [setTrackLyrics]
+  )
+  const { state, retry } = useLyrics(current, true, saveMatch)
+  const searchButton = (
+    <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+      Search lyrics
+    </Button>
+  )
 
   let body: ReactNode
   if (state.status === "error") {
     body = (
       <Message>
-        <p>Could not load lyrics.</p>
+        <p>
+          {state.retryAt
+            ? "LRCLIB is busy right now. Try again in a moment."
+            : "Could not load lyrics."}
+        </p>
         <Button variant="outline" size="sm" onClick={retry}>
           Try again
         </Button>
@@ -77,14 +99,21 @@ export function LyricsPanel() {
       </Message>
     )
   } else if (!state.lyrics) {
-    body = (
-      <Message>
-        <p>No lyrics found for this track.</p>
-        <p className="text-xs">
-          Matching uses the title, artist and duration. Editing the track details may help.
-        </p>
-      </Message>
-    )
+    body =
+      current?.lyricsPinned && current.lrclibId == null ? (
+        <Message>
+          <p>You marked this track as having no lyrics.</p>
+          {searchButton}
+        </Message>
+      ) : (
+        <Message>
+          <p>No lyrics found for this track.</p>
+          <p className="text-xs">
+            Matching uses the title, artist and duration. Search LRCLIB yourself to pick them.
+          </p>
+          {searchButton}
+        </Message>
+      )
   } else if (state.lyrics.kind === "instrumental") {
     body = <Message>This track is instrumental.</Message>
   } else if (state.lyrics.kind === "synced") {
@@ -110,7 +139,27 @@ export function LyricsPanel() {
         >
           LRCLIB
         </a>
+        {state.status === "ready" && state.lyrics ? (
+          <>
+            {" · "}
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="underline underline-offset-2 hover:no-underline"
+            >
+              Wrong lyrics?
+            </button>
+          </>
+        ) : null}
       </p>
+      {current ? (
+        <LyricsPickerDialog
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          track={current}
+          currentRecordId={state.status === "ready" ? state.recordId : null}
+        />
+      ) : null}
     </div>
   )
 }
