@@ -17,6 +17,7 @@ import { NotFoundPage } from "@/pages/NotFoundPage"
 import { PlaylistDetailPage } from "@/pages/PlaylistDetailPage"
 import { QueuePage } from "@/pages/QueuePage"
 import { UploadPage } from "@/pages/UploadPage"
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage"
 import { VerifyEmailPage } from "@/pages/VerifyEmailPage"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { LibraryProvider } from "@/lib/library"
@@ -42,6 +43,7 @@ function App() {
                       <Route path="/about" element={<LandingPage />} />
                       <Route path="/auth/github/callback" element={<GithubCallbackPage />} />
                       <Route path="/verify-email" element={<VerifyEmailPage />} />
+                      <Route path="/reset-password" element={<ResetPasswordPage />} />
                     </Route>
 
                     <Route element={<AppShell />}>

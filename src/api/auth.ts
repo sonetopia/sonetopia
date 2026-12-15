@@ -123,6 +123,34 @@ export async function resendVerification(input: ResendVerificationInput) {
   return message
 }
 
+export async function forgotPassword(email: string) {
+  const message = await requestRoot<string>(
+    "/auth/forgot-password",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    },
+    { authenticated: false }
+  )
+  if (!message) throw new Error("Could not send the reset email")
+  return message
+}
+
+export async function resetPassword(token: string, password: string) {
+  const message = await requestRoot<string>(
+    "/auth/reset-password",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    },
+    { authenticated: false }
+  )
+  if (!message) throw new Error("Could not reset the password")
+  return message
+}
+
 export async function getCurrentUser(options?: { notifyUnauthorized?: boolean }) {
   const user = await requestRoot<UserResponse>("/me", undefined, options)
   if (!user) throw new Error("Could not load your account")
