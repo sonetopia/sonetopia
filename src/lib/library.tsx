@@ -26,6 +26,9 @@ import {
   type AudioLyricsInput,
   type AudioResponse,
   type UpdateAudioInput,
+  uploadAudioLyricsFile,
+  deleteAudioLyricsFile,
+  deleteAudioCover,
 } from "@/api/audio"
 import { forgetCover } from "@/lib/covers"
 import { useAuth } from "@/lib/auth"
@@ -65,6 +68,10 @@ export type Track = {
   lrclibId?: number | null
   /** The user picked the lyrics (or "no lyrics") themselves; automatic matching stays off. */
   lyricsPinned?: boolean
+  /** The user uploaded their own lyrics file; it wins over `lrclibId`. */
+  hasLyricsFile?: boolean
+  /** Changes whenever that file changes, so cached lyrics are not reused. */
+  lyricsFileVersion?: number
 }
 
 export type Playlist = {
@@ -160,6 +167,8 @@ function trackFromDetail(audio: AudioResponse): Track {
     coverVersion: audio.coverVersion ?? undefined,
     lrclibId: audio.lrclibId ?? null,
     lyricsPinned: audio.lyricsPinned ?? false,
+    hasLyricsFile: audio.hasLyricsFile ?? false,
+    lyricsFileVersion: audio.lyricsFileVersion ?? undefined,
   }
 }
 
@@ -180,6 +189,7 @@ export type UploadInput = {
   album?: string
   year?: number
   cover?: File
+  lyrics?: File
 }
 
 export type UrlUploadInput = {
@@ -203,6 +213,9 @@ type LibraryValue = {
   removeTrack: (id: string) => Promise<void>
   setTrackDuration: (id: string, duration: number) => void
   setTrackLyrics: (id: string, input: AudioLyricsInput) => Promise<void>
+  removeTrackCover: (id: string) => Promise<void>
+  /** Uploads (or, with null, removes) the user's own lyrics file. */
+  setTrackLyricsFile: (id: string, file: File | null) => Promise<void>
   updateTrack: (id: string, input: UpdateAudioInput) => Promise<void>
   createPlaylist: (input: { name: string }) => Promise<Playlist>
   updatePlaylist: (id: string, patch: { name?: string }) => Promise<void>
@@ -270,6 +283,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           album: input.album?.trim() || undefined,
           year: input.year,
           cover: input.cover,
+          lyrics: input.lyrics,
         })
         const track = trackFromDetail(audio)
         created.push(track)
@@ -321,6 +335,31 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       prev.map((track) =>
         track.id === id
           ? { ...track, lrclibId: saved.lrclibId ?? null, lyricsPinned: saved.lyricsPinned ?? false }
+          : track
+      )
+    )
+  }, [])
+
+  const removeTrackCover = useCallback(async (id: string) => {
+    await deleteAudioCover(id)
+    await forgetCover(id)
+    setTracks((prev) =>
+      prev.map((track) =>
+        track.id === id ? { ...track, coverVersion: undefined, coverUrl: undefined } : track
+      )
+    )
+  }, [])
+
+  const setTrackLyricsFile = useCallback(async (id: string, file: File | null) => {
+    const saved = file ? await uploadAudioLyricsFile(id, file) : await deleteAudioLyricsFile(id)
+    setTracks((prev) =>
+      prev.map((track) =>
+        track.id === id
+          ? {
+              ...track,
+              hasLyricsFile: saved.hasLyricsFile ?? false,
+              lyricsFileVersion: saved.lyricsFileVersion ?? undefined,
+            }
           : track
       )
     )
@@ -423,6 +462,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeTrack,
       setTrackDuration,
       setTrackLyrics,
+      removeTrackCover,
+      setTrackLyricsFile,
       updateTrack,
       createPlaylist,
       updatePlaylist,
@@ -444,6 +485,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeTrack,
       setTrackDuration,
       setTrackLyrics,
+      removeTrackCover,
+      setTrackLyricsFile,
       updateTrack,
       createPlaylist,
       updatePlaylist,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { activeLineIndex, cleanArtist, cleanTitle, lookupTerms, parseLrc } from "@/lib/lyrics"
+import { activeLineIndex, cleanArtist, cleanTitle, lookupTerms, lyricsFromText, parseLrc } from "@/lib/lyrics"
 
 describe("parseLrc", () => {
   it("parses stamps, skips metadata tags, and sorts by time", () => {
@@ -13,6 +13,28 @@ describe("parseLrc", () => {
 
   it("repeats a line that carries several stamps", () => {
     expect(parseLrc("[00:01.00][00:05.00]Chorus").map((line) => line.time)).toEqual([1, 5])
+  })
+})
+
+describe("lyricsFromText", () => {
+  it("treats a file with timestamps as synced, ignoring a BOM", () => {
+    const lyrics = lyricsFromText("\uFEFF[ar:X]\n[00:01.00]Hello\n[00:03.00]World")
+    expect(lyrics).toEqual({
+      kind: "synced",
+      lines: [
+        { time: 1, text: "Hello" },
+        { time: 3, text: "World" },
+      ],
+      plain: "Hello\nWorld",
+    })
+  })
+
+  it("treats a file without timestamps as plain text", () => {
+    expect(lyricsFromText("  Hello\nWorld \n")).toEqual({ kind: "plain", text: "Hello\nWorld" })
+  })
+
+  it("returns null for an empty file", () => {
+    expect(lyricsFromText(" \n ")).toBeNull()
   })
 })
 
