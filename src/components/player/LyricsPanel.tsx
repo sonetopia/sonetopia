@@ -11,6 +11,8 @@ function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
   const active = activeLineIndex(lines, position)
 
   // Every line change re-centres the active line, even if the user scrolled away in between.
+  // Near the start and end there is nothing to centre against: the browser clamps the scroll,
+  // so the first lines stay at the top and the last ones at the bottom.
   useEffect(() => {
     const list = listRef.current
     const line = list?.children[Math.max(active, 0)] as HTMLElement | undefined
@@ -24,7 +26,7 @@ function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
   return (
     <ol
       ref={listRef}
-      className="scrollbar-thin relative min-h-0 flex-1 space-y-1 overflow-y-auto px-4 py-[40%]"
+      className="scrollbar-none relative min-h-0 flex-1 space-y-1 overflow-y-auto px-4 py-2"
     >
       {lines.map((line, index) => (
         <li key={`${line.time}-${index}`}>
@@ -104,7 +106,7 @@ export function LyricsPanel() {
           href="https://lrclib.net"
           target="_blank"
           rel="noopener noreferrer"
-          className="underline hover:no-underline"
+          className="underline underline-offset-2 hover:no-underline"
         >
           LRCLIB
         </a>
