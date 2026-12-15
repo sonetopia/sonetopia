@@ -71,7 +71,10 @@ function playWindowMs(track?: Track) {
   return Math.max(0, Math.min(seconds * 1000, cap)) + SIGNED_URL_REFRESH_MARGIN_MS
 }
 
-export type SleepTimer = { kind: "time"; endsAt: number } | { kind: "track" } | null
+export type SleepTimer =
+  | { kind: "time"; startedAt: number; endsAt: number }
+  | { kind: "track" }
+  | null
 
 type QueueSnapshot = {
   userId: string
@@ -503,12 +506,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setSleepTimer = useCallback((value: number | "track" | null) => {
+    const now = Date.now()
     const timer: SleepTimer =
       value === null
         ? null
         : value === "track"
           ? { kind: "track" }
-          : { kind: "time", endsAt: Date.now() + value * 60_000 }
+          : { kind: "time", startedAt: now, endsAt: now + value * 60_000 }
     sleepRef.current = timer
     setSleepTimerState(timer)
     // undo a fade that was in progress
