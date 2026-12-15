@@ -70,7 +70,6 @@ function LiveStage({
   duration,
   isPlaying,
   track,
-  onSeek,
 }: {
   theme: AnimatedThemeId
   continuous: boolean
@@ -79,7 +78,6 @@ function LiveStage({
   duration: number
   isPlaying: boolean
   track: Track
-  onSeek: (seconds: number) => void
 }) {
   const smoothPosition = useSmoothPosition(position, isPlaying && continuous)
   const activeIndex = activeLineIndex(lines, smoothPosition)
@@ -93,7 +91,6 @@ function LiveStage({
       position={smoothPosition}
       track={track}
       isPlaying={isPlaying}
-      onSeek={onSeek}
     />
   )
 }
@@ -276,7 +273,6 @@ export function AnimatedLyricsView() {
         duration={duration}
         isPlaying={isPlaying && scrub === null}
         track={current}
-        onSeek={seek}
       />
     )
   }
