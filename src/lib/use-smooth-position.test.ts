@@ -1,0 +1,84 @@
+import { act, renderHook } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { MAX_LEAD_SECONDS, useSmoothPosition } from "@/lib/use-smooth-position"
+
+describe("useSmoothPosition", () => {
+  let now = 0
+  let callbacks: FrameRequestCallback[] = []
+
+  /** Advance the fake clock and run one animation frame. */
+  const frame = (ms: number) => {
+    now += ms
+    const pending = callbacks
+    callbacks = []
+    act(() => pending.forEach((cb) => cb(now)))
+  }
+
+  beforeEach(() => {
+    now = 1000
+    callbacks = []
+    vi.spyOn(performance, "now").mockImplementation(() => now)
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => callbacks.push(cb))
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      callbacks = []
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it("returns the raw position while paused", () => {
+    const { result, rerender } = renderHook(({ p, playing }) => useSmoothPosition(p, playing), {
+      initialProps: { p: 10, playing: false },
+    })
+    expect(result.current).toBe(10)
+    rerender({ p: 12, playing: false })
+    expect(result.current).toBe(12)
+  })
+
+  it("runs ahead of the coarse position between timeupdates", () => {
+    const { result } = renderHook(() => useSmoothPosition(10, true))
+    frame(100)
+    expect(result.current).toBeCloseTo(10.1, 2)
+    frame(100)
+    expect(result.current).toBeCloseTo(10.2, 2)
+  })
+
+  it("never runs backwards when a timeupdate lands behind the estimate", () => {
+    const { result, rerender } = renderHook(({ p }) => useSmoothPosition(p, true), {
+      initialProps: { p: 10 },
+    })
+    frame(200)
+    const ahead = result.current
+    expect(ahead).toBeCloseTo(10.2, 2)
+
+    // Audio reports 10.05 while the estimate is already at 10.2.
+    rerender({ p: 10.05 })
+    expect(result.current).toBeGreaterThanOrEqual(ahead)
+    frame(16)
+    expect(result.current).toBeGreaterThanOrEqual(ahead)
+  })
+
+  it("snaps to the new position on a seek", () => {
+    const { result, rerender } = renderHook(({ p }) => useSmoothPosition(p, true), {
+      initialProps: { p: 10 },
+    })
+    frame(100)
+    rerender({ p: 60 })
+    // The raw position is used for the render before the next frame re-anchors.
+    expect(result.current).toBe(60)
+    // The first frame re-anchors at 60 (no jump back to the old estimate), then it runs on.
+    frame(16)
+    expect(result.current).toBeCloseTo(60, 2)
+    frame(16)
+    expect(result.current).toBeCloseTo(60.016, 2)
+  })
+
+  it("caps lead ahead of the last timeupdate when playback stalls", () => {
+    const { result } = renderHook(() => useSmoothPosition(10, true))
+    frame(2000)
+    expect(result.current).toBeCloseTo(10 + MAX_LEAD_SECONDS, 2)
+  })
+})

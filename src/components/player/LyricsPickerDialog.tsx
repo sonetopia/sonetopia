@@ -63,7 +63,11 @@ type LyricsPickerDialogProps = {
 export function LyricsPickerDialog({ open, onOpenChange, track, currentRecordId }: LyricsPickerDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85svh] flex-col sm:max-w-lg">
+      {/* Opens above the full player: dim and blur it so focus stays on this dialog. */}
+      <DialogContent
+        overlayClassName="bg-black/40! supports-backdrop-filter:backdrop-blur-md!"
+        className="flex max-h-[85svh] flex-col sm:max-w-lg"
+      >
         <DialogHeader>
           <DialogTitle>Choose lyrics</DialogTitle>
           <DialogDescription className="truncate">

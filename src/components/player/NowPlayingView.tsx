@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type DragEvent } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react"
+import { Navigate, useLocation, useNavigate } from "react-router-dom"
 import { cn } from "cn"
 import {
   ChevronDown,
@@ -13,7 +14,6 @@ import {
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Slider } from "@/components/ui/slider"
 import { SeekSlider } from "@/components/player/SeekSlider"
@@ -21,6 +21,13 @@ import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
 import { LyricsPanel } from "@/components/player/LyricsPanel"
 import { usePlayer } from "@/components/player/PlayerProvider"
+
+const AnimatedLyricsView = lazy(() =>
+  import("@/components/player/AnimatedLyricsView").then((m) => ({
+    default: m.AnimatedLyricsView,
+  }))
+)
+import { exitFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { AUDIO_KINDS, formatDuration } from "@/lib/library"
 import type { RepeatMode } from "@/lib/playback"
 
@@ -34,17 +41,16 @@ const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : 
 const PANELS = [
   { value: "queue", label: "Queue" },
   { value: "lyrics", label: "Lyrics" },
+  { value: "animated", label: "Animated" },
 ] as const
 
 const QUEUE_ROW_HEIGHT = 60
 const QUEUE_OVERSCAN = 6
 
-type NowPlayingViewProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}
-
-export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
+/** Full-screen player route. Audio is owned by PlayerProvider, so it keeps playing across navigation. */
+export function NowPlayingView() {
+  const navigate = useNavigate()
+  const location = useLocation()
   const {
     current,
     currentIndex,
@@ -72,10 +78,34 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
   const [queueViewportHeight, setQueueViewportHeight] = useState(480)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
-  const [panel, setPanel] = useState<"queue" | "lyrics">("queue")
+  const [panel, setPanel] = useState<"queue" | "lyrics" | "animated">("queue")
+  // Fullscreen on the animated panel is about the stage alone: no header, no side panel.
+  const focusMode = useIsFullscreen() && panel === "animated"
+
+  // Leaving this page must not leave the browser stuck in fullscreen.
+  useEffect(() => exitFullscreen, [])
+
+  // "default" means this page was the first entry in the session (reload, deep link).
+  const close = useCallback(() => {
+    if (location.key !== "default") navigate(-1)
+    else navigate("/", { replace: true })
+  }, [location.key, navigate])
 
   useEffect(() => {
-    if (!open || panel !== "queue") return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      // An open dialog or menu owns Escape.
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return
+      // Leaving fullscreen with Escape is the browser's job, not ours.
+      if (document.fullscreenElement) return
+      close()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [close])
+
+  useEffect(() => {
+    if (panel !== "queue") return
     const list = queueRef.current
     if (!list) return
 
@@ -93,9 +123,10 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [open, currentIndex, panel])
+  }, [currentIndex, panel])
 
-  if (!current) return null
+  // Nothing loaded (reload, or the queue was cleared): there is nothing to show here.
+  if (!current) return <Navigate to="/" replace />
 
   const firstVisible = Math.floor(queueScrollTop / QUEUE_ROW_HEIGHT)
   const queueStart = Math.min(queue.length, Math.max(0, firstVisible - QUEUE_OVERSCAN))
@@ -132,35 +163,27 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className="flex !h-[calc(100svh-1rem)] !w-[calc(100vw-1rem)] !max-w-none flex-col gap-0 overflow-hidden p-0"
-      >
-        <DialogTitle className="sr-only">Now playing</DialogTitle>
-        <DialogDescription className="sr-only">
-          Full player with playback controls and the upcoming queue.
-        </DialogDescription>
+    <div className="flex h-svh w-full flex-col overflow-hidden bg-background text-foreground">
+      <h1 className="sr-only">Now playing</h1>
 
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <Badge variant="secondary">{AUDIO_KINDS[current.kind].label}</Badge>
-            <span className="truncate text-xs text-muted-foreground">
-              {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close full player"
-            onClick={() => onOpenChange(false)}
-          >
+      <header className={cn("flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5", focusMode && "hidden")}>
+        <div className="flex min-w-0 items-center gap-2">
+          <Button variant="ghost" size="icon-sm" aria-label="Close full player" onClick={close}>
             <ChevronDown />
           </Button>
+          <Badge variant="secondary">{AUDIO_KINDS[current.kind].label}</Badge>
+          <span className="truncate text-xs text-muted-foreground">
+            {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
+          </span>
         </div>
-
+      </header>
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <section className="flex shrink-0 flex-col items-center justify-center gap-3 bg-linear-to-b from-accent/60 to-transparent p-4 text-center sm:gap-4 sm:p-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          {panel === "animated" ? (
+            <Suspense fallback={<div className="min-h-0 flex-1 bg-background" />}>
+              <AnimatedLyricsView />
+            </Suspense>
+          ) : (
+            <section className="flex shrink-0 flex-col items-center justify-center gap-3 bg-linear-to-b from-accent/60 to-transparent p-4 text-center sm:gap-4 sm:p-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             <AudioCover
               track={current}
               className="size-24 shrink-0 rounded-2xl sm:size-36 lg:size-44"
@@ -239,9 +262,16 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
                 onValueChange={(value) => setVolume((value as number) / 100)}
               />
             </div>
-          </section>
+            </section>
+          )}
 
-          <aside className="flex min-h-0 flex-1 flex-col border-t lg:w-96 lg:flex-none lg:border-t-0 lg:border-l">
+          <aside
+            className={cn(
+              "flex min-h-0 flex-col border-t lg:w-96 lg:flex-none lg:border-t-0 lg:border-l",
+              panel === "animated" ? "shrink-0" : "flex-1",
+              focusMode && "hidden"
+            )}
+          >
             <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
               <SegmentedControl
                 aria-label="Side panel"
@@ -256,7 +286,13 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
                 </Button>
               ) : null}
             </div>
-            {panel === "lyrics" ? <LyricsPanel /> : null}
+            {panel === "lyrics" ? (
+              <LyricsPanel />
+            ) : panel === "animated" ? (
+              <div className="hidden min-h-0 flex-1 flex-col lg:flex">
+                <LyricsPanel />
+              </div>
+            ) : null}
             <ul
               hidden={panel !== "queue"}
               ref={queueRef}
@@ -328,7 +364,6 @@ export function NowPlayingView({ open, onOpenChange }: NowPlayingViewProps) {
             </ul>
           </aside>
         </div>
-      </DialogContent>
-    </Dialog>
+    </div>
   )
 }

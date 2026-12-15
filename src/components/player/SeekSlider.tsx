@@ -12,7 +12,12 @@ type SeekSliderProps = {
   onValueCommitted?: () => void
   className?: string
   "aria-label"?: string
+  /** Positions in seconds drawn as small ticks on the track (e.g. where each verse starts). */
+  markers?: readonly number[]
 }
+
+/** The thumb is 12px wide and aligned to the edge, so ticks inset by half of it. */
+const THUMB_INSET_PX = 6
 
 export function SeekSlider({
   value,
@@ -21,6 +26,7 @@ export function SeekSlider({
   onValueCommitted,
   className,
   "aria-label": ariaLabel,
+  markers,
 }: SeekSliderProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
@@ -64,6 +70,21 @@ export function SeekSlider({
         onValueCommitted={onValueCommitted}
         onPointerUp={onValueCommitted}
       />
+      {markers && max > 0 ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          {markers
+            .filter((seconds) => seconds > 0 && seconds < max)
+            .map((seconds) => (
+              <span
+                key={seconds}
+                className="absolute top-1/2 h-2 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/45"
+                style={{
+                  left: `calc(${THUMB_INSET_PX}px + (100% - ${THUMB_INSET_PX * 2}px) * ${seconds / max})`,
+                }}
+              />
+            ))}
+        </div>
+      ) : null}
       <div
         ref={tooltipRef}
         data-slot="seek-tooltip"
