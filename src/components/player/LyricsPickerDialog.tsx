@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { cn } from "cn"
-import { Check, LoaderCircle, Search } from "lucide-react"
+import { Check, FileText, LoaderCircle, Search, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
+import { LyricsFileHelp } from "@/components/player/LyricsFileHelp"
+import { LYRICS_ACCEPT, lyricsFileError } from "@/lib/storage"
 import { formatDuration, useLibrary, type Track } from "@/lib/library"
 import {
   LyricsRateLimitedError,
@@ -96,7 +98,8 @@ function PickerBody({
   currentRecordId: number | null
   onDone: () => void
 }) {
-  const { setTrackLyrics } = useLibrary()
+  const { setTrackLyrics, setTrackLyricsFile } = useLibrary()
+  const fileRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState(() => initialQuery(track))
   const [submitted, setSubmitted] = useState(query)
   const [search, setSearch] = useState<{ query: string; state: SearchState } | null>(null)
@@ -150,6 +153,40 @@ function PickerBody({
     }
   }
 
+  async function chooseFile(input: HTMLInputElement) {
+    const file = input.files?.[0] ?? null
+    input.value = ""
+    if (!file) return
+    const error = lyricsFileError(file)
+    if (error) {
+      notify.error(error)
+      return
+    }
+    setSaving(true)
+    try {
+      await setTrackLyricsFile(track.id, file)
+      notify.success("Lyrics file saved")
+      onDone()
+    } catch (cause) {
+      notify.error(cause instanceof Error ? cause.message : "Could not save the lyrics file")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function removeFile() {
+    setSaving(true)
+    try {
+      await setTrackLyricsFile(track.id, null)
+      notify.success("Lyrics file removed")
+      onDone()
+    } catch (cause) {
+      notify.error(cause instanceof Error ? cause.message : "Could not remove the lyrics file")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   function applySelected() {
     if (!selected) return
     rememberLyricsRecord(selected)
@@ -157,8 +194,55 @@ function PickerBody({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <form className="flex gap-2" onSubmit={handleSearch}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      {/* Everything above the buttons scrolls together, so the help never pushes content out of the dialog. */}
+      <div className="scrollbar-none -mx-1 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-1">
+      <div className="shrink-0 space-y-2 rounded-lg border p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Your own lyrics file</p>
+            <p className="text-xs text-muted-foreground">
+              {track.hasLyricsFile
+                ? "In use now. It replaces anything found on LRCLIB."
+                : "Upload a .lrc (synced) or .txt (plain) file."}
+            </p>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept={LYRICS_ACCEPT}
+            className="hidden"
+            onChange={(event) => void chooseFile(event.currentTarget)}
+          />
+          <div className="flex shrink-0 items-center gap-1">
+            {track.hasLyricsFile ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Remove lyrics file"
+                disabled={saving}
+                onClick={() => void removeFile()}
+              >
+                <Trash2 />
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={() => fileRef.current?.click()}
+            >
+              <FileText />
+              {track.hasLyricsFile ? "Replace" : "Upload"}
+            </Button>
+          </div>
+        </div>
+        <LyricsFileHelp />
+      </div>
+
+      <form className="flex shrink-0 gap-2" onSubmit={handleSearch}>
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -175,7 +259,7 @@ function PickerBody({
         </Button>
       </form>
 
-      <div className="scrollbar-none -mx-1 min-h-32 flex-1 overflow-y-auto px-1">
+      <div className="min-h-32 shrink-0">
         {state.status === "loading" ? (
           <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
@@ -246,7 +330,9 @@ function PickerBody({
         </div>
       ) : null}
 
-      <DialogFooter className="items-stretch sm:items-center sm:justify-between">
+      </div>
+
+      <DialogFooter className="shrink-0 items-stretch sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row">
           {track.lyricsPinned ? (
             <Button

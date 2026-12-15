@@ -44,6 +44,10 @@ const PANELS = [
   { value: "animated", label: "Animated" },
 ] as const
 
+/** Double-tap on the left or right of the cover jumps this far. */
+const DOUBLE_TAP_SEEK_SECONDS = 10
+const DOUBLE_TAP_WINDOW_MS = 320
+
 const QUEUE_ROW_HEIGHT = 60
 const QUEUE_OVERSCAN = 6
 
@@ -78,6 +82,8 @@ export function NowPlayingView() {
   const [queueViewportHeight, setQueueViewportHeight] = useState(480)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
+  const lastTap = useRef<{ side: "back" | "forward"; at: number } | null>(null)
+  const [seekFlash, setSeekFlash] = useState<{ side: "back" | "forward"; id: number } | null>(null)
   const [panel, setPanel] = useState<"queue" | "lyrics" | "animated">("queue")
   // Fullscreen on the animated panel is about the stage alone: no header, no side panel.
   const focusMode = useIsFullscreen() && panel === "animated"
@@ -125,6 +131,20 @@ export function NowPlayingView() {
     }
   }, [currentIndex, panel])
 
+  // Two taps (or clicks) in a row on the same side seek; works the same with a mouse.
+  function handleSeekZone(side: "back" | "forward", now: number) {
+    const previous = lastTap.current
+    if (previous && previous.side === side && now - previous.at < DOUBLE_TAP_WINDOW_MS) {
+      lastTap.current = null
+      const delta = side === "back" ? -DOUBLE_TAP_SEEK_SECONDS : DOUBLE_TAP_SEEK_SECONDS
+      const limit = duration > 0 ? duration : Number.POSITIVE_INFINITY
+      seek(Math.min(limit, Math.max(0, position + delta)))
+      setSeekFlash({ side, id: now })
+      return
+    }
+    lastTap.current = { side, at: now }
+  }
+
   // Nothing loaded (reload, or the queue was cleared): there is nothing to show here.
   if (!current) return <Navigate to="/" replace />
 
@@ -167,14 +187,19 @@ export function NowPlayingView() {
       <h1 className="sr-only">Now playing</h1>
 
       <header className={cn("flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5", focusMode && "hidden")}>
+        {/* Not a link: this page is the player, and the close button is the way out. */}
         <div className="flex min-w-0 items-center gap-2">
+          <img src="/logo-orange-small.png" alt="" className="size-7 shrink-0" />
+          <span className="truncate font-heading text-sm font-semibold">Sonetopia</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge variant="secondary">{AUDIO_KINDS[current.kind].label}</Badge>
+          <Badge variant="outline" className="hidden sm:inline-flex">
+            {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
+          </Badge>
           <Button variant="ghost" size="icon-sm" aria-label="Close full player" onClick={close}>
             <ChevronDown />
           </Button>
-          <Badge variant="secondary">{AUDIO_KINDS[current.kind].label}</Badge>
-          <span className="truncate text-xs text-muted-foreground">
-            {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
-          </span>
         </div>
       </header>
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -184,16 +209,42 @@ export function NowPlayingView() {
             </Suspense>
           ) : (
             <section className="flex shrink-0 flex-col items-center justify-center gap-3 bg-linear-to-b from-accent/60 to-transparent p-4 text-center sm:gap-4 sm:p-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            <AudioCover
-              track={current}
-              className="size-24 shrink-0 rounded-2xl sm:size-36 lg:size-44"
-            />
+            <div className="relative flex w-full flex-col items-center gap-3 select-none sm:gap-4">
+              <AudioCover
+                track={current}
+                className="size-24 shrink-0 rounded-2xl sm:size-36 lg:size-44"
+              />
 
-            <div className="w-full max-w-lg space-y-1">
-              <h2 className="font-heading truncate text-lg font-semibold sm:text-xl">
-                {current.title}
-              </h2>
-              <p className="truncate text-sm text-muted-foreground">{current.artist}</p>
+              <div className="w-full max-w-lg space-y-1">
+                <h2 className="font-heading truncate text-lg font-semibold sm:text-xl">
+                  {current.title}
+                </h2>
+                <p className="truncate text-sm text-muted-foreground">{current.artist}</p>
+              </div>
+
+              {/* Invisible double-tap zones either side of the cover and title. */}
+              {(["back", "forward"] as const).map((side) => (
+                <div
+                  key={side}
+                  aria-hidden="true"
+                  onClick={(event) => handleSeekZone(side, event.timeStamp)}
+                  className={cn(
+                    "absolute inset-y-0 grid w-[28%] touch-manipulation place-items-center",
+                    side === "back" ? "left-0" : "right-0"
+                  )}
+                >
+                  {seekFlash?.side === side ? (
+                    <span
+                      key={seekFlash.id}
+                      onAnimationEnd={() => setSeekFlash(null)}
+                      className="lyrics-seek-flash rounded-full bg-foreground/10 px-3 py-1.5 text-xs font-medium tabular-nums"
+                    >
+                      {side === "back" ? "−" : "+"}
+                      {DOUBLE_TAP_SEEK_SECONDS}s
+                    </span>
+                  ) : null}
+                </div>
+              ))}
             </div>
 
             <div className="w-full max-w-lg space-y-1.5">

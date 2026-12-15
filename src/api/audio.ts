@@ -18,6 +18,10 @@ export type AudioResponse = {
   lrclibId?: number | null
   /** True when the user chose `lrclibId` (or "no lyrics") themselves. */
   lyricsPinned?: boolean | null
+  /** The user uploaded a lyrics file; it is used instead of `lrclibId`. */
+  hasLyricsFile?: boolean | null
+  /** Changes whenever the lyrics file is uploaded, replaced or removed. */
+  lyricsFileVersion?: number | null
 }
 
 export type AudioCoverResponse = {
@@ -39,6 +43,8 @@ export type AudioFields = {
 
 export type CreateAudioInput = AudioFields & {
   file: File
+  /** Optional .lrc / .txt lyrics file. */
+  lyrics?: File
 }
 
 export type UpdateAudioInput = AudioFields & {
@@ -99,11 +105,12 @@ export type CreateAudioFromTempInput = {
   year?: number
 }
 
-function toFormData(input: AudioFields & { file?: File }) {
+function toFormData(input: AudioFields & { file?: File; lyrics?: File }) {
   const form = new FormData()
   form.append("title", input.title)
   if (input.file) form.append("audioFile", input.file)
   if (input.cover) form.append("imageCover", input.cover)
+  if ("lyrics" in input && input.lyrics) form.append("lyricsFile", input.lyrics)
   if (input.type) form.append("type", input.type)
   if (input.author) form.append("author", input.author)
   if (input.album) form.append("album", input.album)
@@ -194,6 +201,41 @@ export async function updateAudioLyrics(id: string, input: AudioLyricsInput) {
   })
   if (!updated) throw new Error("Could not save the lyrics choice")
   return updated
+}
+
+export async function deleteAudioCover(id: string) {
+  const updated = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}/cover`, {
+    method: "DELETE",
+  })
+  if (!updated) throw new Error("Could not remove the cover")
+  return updated
+}
+
+export async function uploadAudioLyricsFile(id: string, file: File) {
+  const form = new FormData()
+  form.append("lyricsFile", file)
+  const updated = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}/lyrics-file`, {
+    method: "PUT",
+    body: form,
+  })
+  if (!updated) throw new Error("Could not save the lyrics file")
+  return updated
+}
+
+export async function deleteAudioLyricsFile(id: string) {
+  const updated = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}/lyrics-file`, {
+    method: "DELETE",
+  })
+  if (!updated) throw new Error("Could not remove the lyrics file")
+  return updated
+}
+
+export type AudioLyricsFile = { content: string; version: number | null }
+
+export async function getAudioLyricsFile(id: string) {
+  const data = await request<AudioLyricsFile>(`/audio/${encodeURIComponent(id)}/lyrics-file`)
+  if (!data) throw new Error("Lyrics file not found")
+  return data
 }
 
 export async function deleteAudio(id: string) {

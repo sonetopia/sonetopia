@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { ImagePlus } from "lucide-react"
+import { FileText, ImagePlus, Trash2, Undo2 } from "lucide-react"
+import { LyricsFileHelp } from "@/components/player/LyricsFileHelp"
 import { getAudio, getAudioCover } from "@/api/audio"
 import { getStorageUsage } from "@/api/auth"
 import { Button } from "@/components/ui/button"
@@ -26,7 +27,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { KIND_OPTIONS, useLibrary, type AudioKind, type Track } from "@/lib/library"
-import { COVER_ACCEPT, coverFileError, storageQuotaError } from "@/lib/storage"
+import {
+  COVER_ACCEPT,
+  LYRICS_ACCEPT,
+  coverFileError,
+  lyricsFileError,
+  storageQuotaError,
+} from "@/lib/storage"
 
 const FORM_ID = "edit-audio-form"
 
@@ -37,8 +44,9 @@ type EditAudioDialogProps = {
 }
 
 export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogProps) {
-  const { updateTrack } = useLibrary()
+  const { updateTrack, removeTrackCover, setTrackLyricsFile } = useLibrary()
   const coverRef = useRef<HTMLInputElement>(null)
+  const lyricsRef = useRef<HTMLInputElement>(null)
   const audioRef = useRef<HTMLInputElement>(null)
 
   const [title, setTitle] = useState("")
@@ -48,6 +56,9 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
   const [kind, setKind] = useState<AudioKind>("other")
   const [cover, setCover] = useState<File | null>(null)
   const [replacement, setReplacement] = useState<File | null>(null)
+  const [removeCover, setRemoveCover] = useState(false)
+  const [lyrics, setLyrics] = useState<File | null>(null)
+  const [removeLyrics, setRemoveLyrics] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -62,8 +73,12 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
     setYear("")
     setCover(null)
     setReplacement(null)
+    setRemoveCover(false)
+    setLyrics(null)
+    setRemoveLyrics(false)
     setLoading(true)
     if (coverRef.current) coverRef.current.value = ""
+    if (lyricsRef.current) lyricsRef.current.value = ""
     if (audioRef.current) audioRef.current.value = ""
 
     getAudio(track.id)
@@ -94,7 +109,7 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
 
     setSaving(true)
     try {
-      if (cover) {
+      if (cover || lyrics) {
         const [usage, previousCoverSize] = await Promise.all([
           getStorageUsage({ notifyUnauthorized: false }).catch(() => null),
           getAudioCover(track.id)
@@ -102,12 +117,15 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
             .catch(() => 0),
         ])
         const quotaError = usage
-          ? storageQuotaError(usage, Math.max(0, cover.size - previousCoverSize))
+          ? storageQuotaError(
+              usage,
+              Math.max(0, (cover?.size ?? 0) - previousCoverSize) +
+                // a replaced lyrics file frees its old size; the server settles the exact difference
+                (lyrics && !track.hasLyricsFile ? lyrics.size : 0)
+            )
           : null
-        if (quotaError) {
-          notify.error(quotaError)
-          return
-        }
+        // storageQuotaError already explains the situation in the support dialog
+        if (quotaError) return
       }
 
       await updateTrack(track.id, {
@@ -119,6 +137,9 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
         cover: cover ?? undefined,
         file: replacement ?? undefined,
       })
+      if (removeCover && !cover && track.coverVersion) await removeTrackCover(track.id)
+      if (lyrics) await setTrackLyricsFile(track.id, lyrics)
+      else if (removeLyrics && track.hasLyricsFile) await setTrackLyricsFile(track.id, null)
       onOpenChange(false)
     } catch (cause) {
       notify.error(cause instanceof Error ? cause.message : "Could not save changes")
@@ -141,16 +162,38 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
       return
     }
     setCover(file)
+    setRemoveCover(false)
   }
+
+  function chooseLyrics(input: HTMLInputElement) {
+    const file = input.files?.[0] ?? null
+    input.value = ""
+    if (!file) return
+
+    const error = lyricsFileError(file)
+    if (error) {
+      notify.error(error)
+      return
+    }
+    setLyrics(file)
+    setRemoveLyrics(false)
+  }
+
+  const hasCover = Boolean(track.coverVersion)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit audio</DialogTitle>
         </DialogHeader>
 
-        <form id={FORM_ID} className="flex min-w-0 flex-col gap-3" onSubmit={handleSubmit}>
+        {/* Only the form scrolls, so the buttons stay in view when the lyrics help is open. */}
+        <form
+          id={FORM_ID}
+          className="scrollbar-none -mx-1 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-1"
+          onSubmit={handleSubmit}
+        >
           <Field>
             <FieldLabel htmlFor="edit-title">Title</FieldLabel>
             <Input
@@ -245,12 +288,95 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
                 onClick={() => coverRef.current?.click()}
               >
                 <ImagePlus />
-                {cover ? "Change cover" : "Replace cover"}
+                {cover ? "Change cover" : hasCover ? "Replace cover" : "Add cover"}
               </Button>
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={cover?.name}>
-                {cover ? cover.name : "Leave empty to keep the current cover"}
+                {cover
+                  ? cover.name
+                  : removeCover
+                    ? "The cover will be removed"
+                    : hasCover
+                      ? "Leave empty to keep the current cover"
+                      : "No cover"}
               </span>
+              {cover ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Discard the chosen cover"
+                  onClick={() => setCover(null)}
+                >
+                  <Undo2 />
+                </Button>
+              ) : hasCover ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={removeCover ? "Keep the current cover" : "Remove the cover"}
+                  disabled={loading}
+                  onClick={() => setRemoveCover((value) => !value)}
+                >
+                  {removeCover ? <Undo2 /> : <Trash2 />}
+                </Button>
+              ) : null}
             </div>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="edit-lyrics">Lyrics file</FieldLabel>
+            <input
+              id="edit-lyrics"
+              ref={lyricsRef}
+              type="file"
+              accept={LYRICS_ACCEPT}
+              className="hidden"
+              onChange={(event) => chooseLyrics(event.currentTarget)}
+            />
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => lyricsRef.current?.click()}
+              >
+                <FileText />
+                {lyrics ? "Change lyrics" : track.hasLyricsFile ? "Replace lyrics" : "Add lyrics"}
+              </Button>
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={lyrics?.name}>
+                {lyrics
+                  ? lyrics.name
+                  : removeLyrics
+                    ? "The lyrics file will be removed"
+                    : track.hasLyricsFile
+                      ? "Your own file is in use"
+                      : "Found automatically on LRCLIB"}
+              </span>
+              {lyrics ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Discard the chosen lyrics file"
+                  onClick={() => setLyrics(null)}
+                >
+                  <Undo2 />
+                </Button>
+              ) : track.hasLyricsFile ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={removeLyrics ? "Keep the lyrics file" : "Remove the lyrics file"}
+                  disabled={loading}
+                  onClick={() => setRemoveLyrics((value) => !value)}
+                >
+                  {removeLyrics ? <Undo2 /> : <Trash2 />}
+                </Button>
+              ) : null}
+            </div>
+            <LyricsFileHelp className="mt-1" />
           </Field>
 
         </form>

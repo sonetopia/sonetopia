@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { getAudioLyricsFile } from "@/api/audio"
 import type { Track } from "@/lib/library"
 
 const LRCLIB_API = "https://lrclib.net/api"
@@ -37,6 +38,20 @@ export function parseLrc(source: string): LyricLine[] {
     }
   }
   return lines.sort((a, b) => a.time - b.time)
+}
+
+/**
+ * Lyrics from the user's own file: synced when it carries timestamps, otherwise plain.
+ * Returns null for a file with no usable text.
+ */
+export function lyricsFromText(source: string): Lyrics | null {
+  const text = source.replace(/^\uFEFF/, "")
+  const lines = parseLrc(text)
+  if (lines.length > 0) {
+    return { kind: "synced", lines, plain: lines.map((line) => line.text).join("\n") }
+  }
+  const trimmed = text.trim()
+  return trimmed ? { kind: "plain", text: trimmed } : null
 }
 
 /** Index of the line being sung at `position`, or -1 before the first one. */
@@ -237,6 +252,11 @@ export type ResolvedLyrics = {
 }
 
 async function resolve(track: Track): Promise<ResolvedLyrics> {
+  // The user's own file wins over everything else and is never replaced by an automatic match.
+  if (track.hasLyricsFile) {
+    const file = await getAudioLyricsFile(track.id)
+    return { lyrics: lyricsFromText(file.content), recordId: null, matched: false }
+  }
   // the user said this track has no lyrics
   if (track.lyricsPinned && track.lrclibId == null) {
     return { lyrics: null, recordId: null, matched: false }
@@ -256,7 +276,7 @@ async function resolve(track: Track): Promise<ResolvedLyrics> {
 }
 
 const lyricsKey = (track: Track) =>
-  `${track.id}:${track.title}:${track.artist}:${track.lrclibId ?? ""}:${track.lyricsPinned ? 1 : 0}`
+  `${track.id}:${track.title}:${track.artist}:${track.lrclibId ?? ""}:${track.lyricsPinned ? 1 : 0}:${track.hasLyricsFile ? `f${track.lyricsFileVersion ?? 0}` : ""}`
 
 // Per session: the same track is resolved once, misses included.
 const cache = new Map<string, Promise<ResolvedLyrics>>()

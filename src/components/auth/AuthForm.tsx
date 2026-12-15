@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { MailCheck } from "lucide-react"
+import { KeyRound, MailCheck } from "lucide-react"
+import { forgotPassword } from "@/api/auth"
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/components/ui/notification-toast"
@@ -72,6 +73,8 @@ export function AuthForm({
   const [resending, setResending] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const [verification, setVerification] = useState<{ email: string } | null>(null)
+  const [forgot, setForgot] = useState<{ email: string; sent: boolean; sending: boolean } | null>(null)
+  const [forgotCooldown, setForgotCooldown] = useState(0)
   const googleSubmittingRef = useRef(false)
 
   useEffect(() => {
@@ -101,6 +104,30 @@ export function AuthForm({
       onSuccess?.()
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  useEffect(() => {
+    if (forgotCooldown <= 0) return
+    const timer = window.setTimeout(() => setForgotCooldown((value) => value - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [forgotCooldown])
+
+  async function handleForgot(event: FormEvent) {
+    event.preventDefault()
+    if (!forgot || forgot.sending || forgotCooldown > 0) return
+
+    setForgot({ ...forgot, sending: true })
+    try {
+      await forgotPassword(forgot.email.trim())
+      setForgot({ ...forgot, sent: true, sending: false })
+      setForgotCooldown(RESEND_COOLDOWN_SECONDS)
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not send the reset email"
+      const wait = cooldownFromError(message)
+      if (wait > 0) setForgotCooldown(wait)
+      notify.error(message)
+      setForgot({ ...forgot, sending: false })
     }
   }
 
@@ -165,6 +192,65 @@ export function AuthForm({
   function showVerification(next: { email: string } | null) {
     setVerification(next)
     onVerificationChange?.(next !== null)
+  }
+
+  if (forgot) {
+    return (
+      <Card className="mx-auto w-full max-w-md ring-0">
+        <CardHeader className="px-1">
+          <span className="mb-2 grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
+            {forgot.sent ? <MailCheck className="size-5" /> : <KeyRound className="size-5" />}
+          </span>
+          <CardTitle>{forgot.sent ? "Check your inbox" : "Forgot your password?"}</CardTitle>
+          <CardDescription>
+            {forgot.sent ? (
+              <>
+                If an account uses{" "}
+                <span className="break-all font-medium text-foreground">{forgot.email.trim()}</span>, a
+                link to choose a new password is on its way. It works for one hour.
+              </>
+            ) : (
+              "Enter the email of your account and we will send you a link to choose a new password."
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-1">
+          <form className="flex flex-col gap-3" onSubmit={handleForgot}>
+            {forgot.sent ? null : (
+              <Field>
+                <FieldLabel htmlFor="auth-forgot-email">Email</FieldLabel>
+                <Input
+                  id="auth-forgot-email"
+                  type="email"
+                  value={forgot.email}
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  required
+                  autoFocus
+                  onChange={(event) => setForgot({ ...forgot, email: event.target.value })}
+                />
+              </Field>
+            )}
+            <Button
+              type="submit"
+              variant={forgot.sent ? "outline" : "default"}
+              disabled={forgot.sending || forgotCooldown > 0}
+            >
+              {forgot.sending
+                ? "Sending..."
+                : forgotCooldown > 0
+                  ? `${forgot.sent ? "Send again" : "Try again"} in ${forgotCooldown}s`
+                  : forgot.sent
+                    ? "Send again"
+                    : "Send reset link"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setForgot(null)}>
+              Back to sign in
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    )
   }
 
   if (verification) {
@@ -369,6 +455,16 @@ export function AuthForm({
               }
             />
           </Field>
+
+          {!isSignUp ? (
+            <button
+              type="button"
+              className="-mt-1 self-end text-xs font-medium text-primary hover:underline"
+              onClick={() => setForgot({ email: "", sent: false, sending: false })}
+            >
+              Forgot password?
+            </button>
+          ) : null}
 
           {isSignUp ? (
             <Field>

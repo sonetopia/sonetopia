@@ -23,7 +23,6 @@ export type AnimatedThemeProps = {
   position: number
   track: Track
   isPlaying: boolean
-  onSeek: (seconds: number) => void
 }
 
 const MONO_FONT = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace'
@@ -108,10 +107,10 @@ const TOKEN_CLASS: Record<CodeTokenKind, string> = {
 const BRACKET_CLASS = ["text-[#ffd700]", "text-[#da70d6]", "text-[#179fff]"]
 
 const PILL_CLASS: Record<CodePill["tone"], string> = {
-  emerald: "border-emerald-400/30 bg-emerald-500/12 text-emerald-300",
-  rose: "border-rose-400/30 bg-rose-500/12 text-rose-300",
-  amber: "border-amber-400/30 bg-amber-500/12 text-amber-300",
-  violet: "border-violet-400/30 bg-violet-500/12 text-violet-300",
+  emerald: "text-emerald-400/70",
+  rose: "text-rose-400/70",
+  amber: "text-amber-400/70",
+  violet: "text-violet-400/70",
 }
 
 type Segment = { className: string; text: string; squiggle?: boolean }
@@ -174,8 +173,6 @@ type CodeLineProps = {
   segments: Segment[]
   state: RowState
   visibleChars: number
-  seekTime: number | null
-  onSeek: (seconds: number) => void
 }
 
 const CodeLine = memo(function CodeLine({
@@ -184,8 +181,6 @@ const CodeLine = memo(function CodeLine({
   segments,
   state,
   visibleChars,
-  seekTime,
-  onSeek,
 }: CodeLineProps) {
   const isActive = state === "active"
   const shown = isActive ? sliceSegments(segments, visibleChars) : segments
@@ -213,7 +208,8 @@ const CodeLine = memo(function CodeLine({
           )}
         />
       ))}
-      <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
+      {/* Phones scroll long lines sideways like an editor; wider screens wrap them. */}
+      <span className="flex-1 whitespace-pre sm:min-w-0 sm:break-words sm:whitespace-pre-wrap">
         {shown.map((segment, i) => (
           <span
             key={i}
@@ -225,17 +221,20 @@ const CodeLine = memo(function CodeLine({
         {isActive ? (
           <span
             aria-hidden="true"
+            data-code-caret
             className="lyrics-caret ml-px inline-block h-[1.15em] w-[2px] translate-y-[0.2em] bg-[#c0caf5]"
           />
         ) : null}
         {row.pill && (!isActive || visibleChars >= plain.length) ? (
+          // Like an editor's inline diagnostic (Error Lens): quiet, italic, after the code.
           <span
+            aria-hidden="true"
             className={cn(
-              "lyrics-code-pill-enter ml-2.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 align-middle text-[10px] leading-none font-medium tracking-wide",
+              "lyrics-code-pill-enter ml-4 text-[0.85em] italic select-none",
               PILL_CLASS[row.pill.tone]
             )}
           >
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-current opacity-85" />
+            {"// "}
             {row.pill.label}
           </span>
         ) : null}
@@ -246,20 +245,10 @@ const CodeLine = memo(function CodeLine({
 
   const className = cn(
     "flex w-full items-stretch pr-4 text-left",
-    isActive && "bg-[#292e42]/70",
-    seekTime !== null && "hover:bg-[#292e42]/40"
+    isActive && "bg-[#292e42]/70"
   )
 
-  return seekTime !== null ? (
-    <button
-      type="button"
-      data-code-row={number - 1}
-      onClick={() => onSeek(seekTime)}
-      className={className}
-    >
-      {content}
-    </button>
-  ) : (
+  return (
     <div data-code-row={number - 1} className={className}>
       {content}
     </div>
@@ -302,7 +291,7 @@ const Minimap = memo(function Minimap({
   )
 })
 
-function CodeTheme({ lines, activeIndex, lineProgress, track, onSeek }: AnimatedThemeProps) {
+function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemeProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const filename = useMemo(() => toCodeFilename(track.title), [track.title])
   const rows = useMemo(
@@ -358,6 +347,23 @@ function CodeTheme({ lines, activeIndex, lineProgress, track, onSeek }: Animated
     }
   }, [cursorRow, wrapStep])
 
+  // Phones do not wrap lines, so follow the caret sideways: keep it in view while typing and
+  // slide back to the gutter when a new line starts.
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container || container.scrollWidth <= container.clientWidth) return
+    const caret = container.querySelector<HTMLElement>("[data-code-caret]")
+    if (!caret) return
+    const box = container.getBoundingClientRect()
+    const right = caret.getBoundingClientRect().right
+    const margin = 24
+    if (visibleChars <= 1) {
+      container.scrollTo({ left: 0, behavior: "smooth" })
+    } else if (right > box.right - margin) {
+      container.scrollLeft += right - (box.right - margin)
+    }
+  }, [cursorRow, visibleChars])
+
   return (
     <div
       className="flex h-full w-full items-center justify-center p-3 sm:p-6"
@@ -411,8 +417,11 @@ function CodeTheme({ lines, activeIndex, lineProgress, track, onSeek }: Animated
         <div className="flex min-h-0 flex-1">
           <div
             ref={scrollRef}
-            className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto py-4 text-[13px] leading-6 sm:py-6 sm:text-[15px] sm:leading-7"
+            className="scrollbar-none relative min-h-0 flex-1 overflow-x-auto overflow-y-auto py-4 text-[13px] leading-6 sm:py-6 sm:text-[15px] sm:leading-7"
           >
+            {/* Below sm the rows share the width of the longest line, so the active-row
+                highlight spans the whole scrollable width. */}
+            <div className="w-max min-w-full sm:w-full">
             {rows.slice(0, writtenRows).map((row, index) => {
               const isCursor = index === cursorRow
               return (
@@ -423,11 +432,10 @@ function CodeTheme({ lines, activeIndex, lineProgress, track, onSeek }: Animated
                   segments={segmentRows[index]}
                   state={isCursor ? "active" : "past"}
                   visibleChars={isCursor ? visibleChars : 0}
-                  seekTime={row.kind === "lyric" ? lines[row.lyricIndex].time : null}
-                  onSeek={onSeek}
                 />
               )
             })}
+            </div>
             {/* The cursor is always the last line, so without room below it the view could
                 never scroll far enough to lift it clear of the floating dock. */}
             <div aria-hidden="true" className="h-[40%]" />
@@ -438,7 +446,7 @@ function CodeTheme({ lines, activeIndex, lineProgress, track, onSeek }: Animated
         {/* Status bar */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#16161e] bg-[#16161e] px-3 py-1 text-[11px] text-[#565f89]">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="text-[#7aa2f7]">⎇ main</span>
+            <span className="shrink-0 whitespace-nowrap text-[#7aa2f7]">⎇ main</span>
             <span className="hidden sm:inline">⊗ 0 ⚠ 0</span>
             <span className="truncate">♪ {track.artist}</span>
           </div>
@@ -696,7 +704,7 @@ function DistortedTheme({
 /* 4. "Chat Log" — DM conversation bubbles with typing indicator              */
 /* -------------------------------------------------------------------------- */
 
-function ChatTheme({ lines, activeIndex, lineProgress, track, onSeek }: AnimatedThemeProps) {
+function ChatTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemeProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const coverUrl = useCoverUrl(track)
 
@@ -792,11 +800,9 @@ function ChatTheme({ lines, activeIndex, lineProgress, track, onSeek }: Animated
                   isFirst ? "mt-3" : "mt-0.5"
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => onSeek(line.time)}
+                <div
                   className={cn(
-                    "lyrics-bubble-enter max-w-[80%] rounded-[1.1rem] px-3.5 py-2 text-left text-sm leading-snug transition-[filter] hover:brightness-95 sm:text-[0.95rem]",
+                    "lyrics-bubble-enter max-w-[80%] rounded-[1.1rem] px-3.5 py-2 text-left text-sm leading-snug sm:text-[0.95rem]",
                     mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
                     // Grouped bubbles tuck their inner corners together.
                     mine && !isFirst && "rounded-tr-md",
@@ -806,7 +812,7 @@ function ChatTheme({ lines, activeIndex, lineProgress, track, onSeek }: Animated
                   )}
                 >
                   {line.text}
-                </button>
+                </div>
                 {isLast ? (
                   <span className="mt-1 px-1 text-[10px] tabular-nums text-muted-foreground">
                     {formatDuration(line.time)}

@@ -1,75 +1,87 @@
-# React + TypeScript + Vite
+# Sonetopia
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Web app for a personal music library: upload your own audio or import it from a link, organise it into playlists and queues, and play it with synced lyrics. Nothing is public.
 
-Currently, two official plugins are available:
+This is the frontend. The backend lives in [`sonetopia-api`](../sonetopia-api).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Stack:** React 19, TypeScript, Vite, Tailwind CSS 4, [Base UI](https://base-ui.com) components (shadcn style), React Router
+- **Tests:** Vitest + Testing Library
 
-## React Compiler
+## Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Library:** upload MP3/WAV/OGG (up to 100 MB each) with title, artist, album, year, type and cover, or import from YouTube Music, YouTube, SoundCloud and more by searching or pasting a link
+- **Playlists, queue and player:** shuffle, repeat, drag to reorder, a sleep timer, and a full-screen player (double-tap left or right of the cover to seek 10 seconds)
+- **Lyrics:** found automatically on [LRCLIB](https://lrclib.net) by title, artist and duration, or chosen by hand. You can also upload your own `.lrc` (synced) or `.txt` file, which wins over LRCLIB; the app explains how to write synced lyrics
+- **Animated lyrics:** several themes (including a code editor and a chat), with a stage view for full screen
+- **Accounts:** email and password, Google and GitHub sign-in, email verification, and password reset
+- **Seats and storage:** accounts are limited by the server (a waiting list when it is full) and each account has a storage quota. When either runs out the app explains it kindly and links to ways to support the project (`src/lib/support.ts`)
 
-## Expanding the ESLint configuration
+## Getting started
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+You need a current Node.js LTS and a running [`sonetopia-api`](../sonetopia-api).
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+cp .env.example .env     # then edit it, see below
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The dev server runs on <http://localhost:5173>. Requests to `/api` are proxied to `http://localhost:8080` (`vite.config.ts`), so with the API running locally you can leave `VITE_API_BASE_URL` pointing at it.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Environment variables
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+All of them are read at build time and end up in the browser bundle, so never put a secret here.
+
+| Variable | Description |
+|---|---|
+| `VITE_API_BASE_URL` | Base URL of the API including `/api/v1/`, for example `https://api.example.com/api/v1/` |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client id. Without it the Google button is hidden |
+| `VITE_GITHUB_CLIENT_ID` | GitHub OAuth client id. Without it GitHub sign-in reports it is not configured |
+| `VITE_GITHUB_REDIRECT_URI` | Must match the callback registered at GitHub: `<origin>/auth/github/callback` |
+| `VITE_LRCLIB_CLIENT` | Sent to lrclib.net as `Lrclib-Client` so it can identify the app, for example `Sonetopia (https://your-domain.example)` |
+
+The API must also know where this app lives: `CORS_ALLOWED_ORIGINS` for browser requests and `PASSWORD_RESET_URL` (`<origin>/reset-password`) for the link in the reset email.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Type-check (`tsc -b`) and build to `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | ESLint |
+| `npm test` | Run the tests once |
+
+## Routes
+
+| Path | Page |
+|---|---|
+| `/` | Dashboard |
+| `/library`, `/queue`, `/upload` | Library, queue, upload and import |
+| `/playlists/:id` | A playlist |
+| `/account` | Profile, storage and account deletion |
+| `/now-playing` | Full-screen player (audio keeps playing underneath) |
+| `/about` | About page |
+| `/verify-email?token=` | Target of the verification email |
+| `/reset-password?token=` | Target of the password reset email |
+| `/auth/github/callback` | GitHub OAuth return |
+
+## Project layout
 
 ```
+src/
+  api/          calls to the API (one file per area) and the shared request client
+  components/   UI by area: player, upload, track, auth, support, layout; ui/ holds the base components
+  lib/          state and logic: auth, library, lyrics, animated lyrics, storage limits, support links
+  pages/        route components
+```
+
+Where to change things:
+
+- **Support links** (Trakteer, PayPal) and the kind messages shown when the server is full: `src/lib/support.ts`
+- **Lyrics lookup and file parsing:** `src/lib/lyrics.ts`
+- **Animated lyrics themes:** `src/components/player/animated-lyrics/themes.tsx`, with the text-to-code logic in `src/lib/animated-lyrics.ts`
+
+## Deployment
+
+`npm run build` produces a static site in `dist/`. Serve it from any static host and make unknown paths fall back to `index.html`, because routing happens in the browser. Set the `VITE_*` variables when building, since they are baked into the bundle.

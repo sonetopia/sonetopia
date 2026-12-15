@@ -1,3 +1,5 @@
+import { announceSupport } from "@/lib/support"
+
 export type StorageUsage = {
   usedBytes: number
   maxBytes: number | null
@@ -7,6 +9,8 @@ export type StorageUsage = {
 
 export const MAX_AUDIO_BYTES = 100 * 1024 * 1024
 export const MAX_COVER_BYTES = 1 * 1024 * 1024
+
+export const MAX_LYRICS_BYTES = 256 * 1024
 
 export const AUDIO_ACCEPT = ".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg"
 export const COVER_ACCEPT = ".jpg,.jpeg,.jfif,.png,.webp,image/jpeg,image/png,image/webp"
@@ -58,12 +62,27 @@ export function coverFileError(file: File) {
   return null
 }
 
+export const LYRICS_ACCEPT = ".lrc,.txt"
+
+export function lyricsFileError(file: File) {
+  if (file.size === 0) return `${file.name} - file is empty`
+  const extension = extensionOf(file.name)
+  if (extension !== "lrc" && extension !== "txt") {
+    return `${file.name} - use a .lrc or .txt file`
+  }
+  if (file.size > MAX_LYRICS_BYTES) return `${file.name} - larger than 256 KB`
+  return null
+}
+
 export function storageQuotaError(usage: StorageUsage, neededBytes: number) {
   if (usage.unlimited) return null
 
   const remaining =
     usage.remainingBytes ?? Math.max(0, (usage.maxBytes ?? 0) - usage.usedBytes)
   if (neededBytes <= remaining) return null
+
+  // Running out of room is also a moment to explain, kindly, why and how to help.
+  announceSupport("storage")
 
   return `Not enough storage. This upload needs ${formatBytes(neededBytes)}, but only ${formatBytes(remaining)} is available.`
 }

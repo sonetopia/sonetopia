@@ -99,7 +99,12 @@ export function LyricsPanel() {
       </Message>
     )
   } else if (!state.lyrics) {
-    body =
+    body = current?.hasLyricsFile ? (
+      <Message>
+        <p>Your lyrics file has no readable lines.</p>
+        {searchButton}
+      </Message>
+    ) : (
       current?.lyricsPinned && current.lrclibId == null ? (
         <Message>
           <p>You marked this track as having no lyrics.</p>
@@ -114,6 +119,7 @@ export function LyricsPanel() {
           {searchButton}
         </Message>
       )
+    )
   } else if (state.lyrics.kind === "instrumental") {
     body = <Message>This track is instrumental.</Message>
   } else if (state.lyrics.kind === "synced") {
@@ -130,15 +136,21 @@ export function LyricsPanel() {
     <div className="flex min-h-0 flex-1 flex-col">
       {body}
       <p className="shrink-0 px-4 py-2 text-center text-[11px] text-muted-foreground">
-        Lyrics from{" "}
-        <a
-          href="https://lrclib.net"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline underline-offset-2 hover:no-underline"
-        >
-          LRCLIB
-        </a>
+        {current?.hasLyricsFile ? (
+          "Your lyrics file"
+        ) : (
+          <>
+            Lyrics from{" "}
+            <a
+              href="https://lrclib.net"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:no-underline"
+            >
+              LRCLIB
+            </a>
+          </>
+        )}
         {state.status === "ready" && state.lyrics ? (
           <>
             {" · "}
@@ -147,7 +159,7 @@ export function LyricsPanel() {
               onClick={() => setPickerOpen(true)}
               className="underline underline-offset-2 hover:no-underline"
             >
-              Wrong lyrics?
+              {current?.hasLyricsFile ? "Change" : "Wrong lyrics?"}
             </button>
           </>
         ) : null}

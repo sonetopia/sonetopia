@@ -1,11 +1,13 @@
 import { Link, Outlet } from "react-router-dom"
-import { ArrowRight, Moon, Sun } from "lucide-react"
+import { ArrowRight, Heart, Moon, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Brand } from "@/components/shared"
 import { useTheme } from "@/lib/theme"
+import { useSupport } from "@/components/support/SupportDialog"
 
 export function PublicShell() {
   const { dark, toggle } = useTheme()
+  const { openSupport } = useSupport()
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -31,8 +33,16 @@ export function PublicShell() {
       </main>
 
       <footer className="border-t">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 text-xs text-muted-foreground">
-          Sonetopia — your sound, everywhere.
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-6 text-xs text-muted-foreground">
+          <span>Sonetopia — your sound, everywhere.</span>
+          <button
+            type="button"
+            onClick={() => openSupport("general")}
+            className="flex items-center gap-1.5 hover:text-foreground"
+          >
+            <Heart className="size-3.5" />
+            Support this project
+          </button>
         </div>
       </footer>
     </div>

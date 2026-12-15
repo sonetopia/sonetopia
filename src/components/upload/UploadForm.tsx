@@ -5,6 +5,7 @@ import {
   FileAudio,
   HardDriveUpload,
   ImagePlus,
+  FileText,
   Trash2,
   Upload,
   X,
@@ -37,10 +38,13 @@ import {
 import {
   AUDIO_ACCEPT,
   COVER_ACCEPT,
+  LYRICS_ACCEPT,
   audioFileError,
   coverFileError,
+  lyricsFileError,
   storageQuotaError,
 } from "@/lib/storage"
+import { LyricsFileHelp } from "@/components/player/LyricsFileHelp"
 import { useNavigate } from "react-router-dom"
 
 type Draft = {
@@ -52,6 +56,7 @@ type Draft = {
   year: string
   kind: AudioKind
   cover: File | null
+  lyrics: File | null
   open: boolean
 }
 
@@ -88,6 +93,7 @@ export function UploadForm() {
         year: "",
         kind: "music",
         cover: null,
+        lyrics: null,
         open: true,
       })
     }
@@ -188,6 +194,19 @@ export function UploadForm() {
     applyField(id, { cover: file })
   }
 
+  function chooseLyrics(id: string, input: HTMLInputElement) {
+    const file = input.files?.[0] ?? null
+    input.value = ""
+    if (!file) return
+    const error = lyricsFileError(file)
+    if (error) {
+      notify.error(error)
+      return
+    }
+    // lyrics belong to one song, so they never follow the "copy to every file" link
+    updateDraft(id, { lyrics: file })
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (drafts.length === 0 || saving) return
@@ -200,10 +219,12 @@ export function UploadForm() {
       album: draft.album.trim() || undefined,
       year: draft.year.trim() ? Number(draft.year) : undefined,
       cover: draft.cover ?? undefined,
+      lyrics: draft.lyrics ?? undefined,
     }))
 
     const neededBytes = drafts.reduce(
-      (total, draft) => total + draft.file.size + (draft.cover?.size ?? 0),
+      (total, draft) =>
+        total + draft.file.size + (draft.cover?.size ?? 0) + (draft.lyrics?.size ?? 0),
       0
     )
 
@@ -437,6 +458,41 @@ export function UploadForm() {
                             {draft.cover ? draft.cover.name : "No cover"}
                           </span>
                         </div>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`lyrics-${draft.id}`}>Lyrics file (optional)</FieldLabel>
+                        <input
+                          id={`lyrics-${draft.id}`}
+                          type="file"
+                          accept={LYRICS_ACCEPT}
+                          className="hidden"
+                          onChange={(event) => chooseLyrics(draft.id, event.currentTarget)}
+                        />
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => document.getElementById(`lyrics-${draft.id}`)?.click()}
+                          >
+                            <FileText />
+                            {draft.lyrics ? "Change lyrics" : "Choose .lrc / .txt"}
+                          </Button>
+                          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={draft.lyrics?.name}>
+                            {draft.lyrics ? draft.lyrics.name : "Found automatically on LRCLIB"}
+                          </span>
+                          {draft.lyrics ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Remove lyrics file"
+                              onClick={() => updateDraft(draft.id, { lyrics: null })}
+                            >
+                              <X />
+                            </Button>
+                          ) : null}
+                        </div>
+                        <LyricsFileHelp className="mt-1" />
                       </Field>
                     </div>
                   ) : null}
