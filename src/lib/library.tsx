@@ -22,6 +22,8 @@ import {
   deleteAudio,
   listAudio,
   updateAudio,
+  updateAudioLyrics,
+  type AudioLyricsInput,
   type AudioResponse,
   type UpdateAudioInput,
 } from "@/api/audio"
@@ -59,6 +61,10 @@ export type Track = {
   addedAt: string
   coverVersion?: number
   coverUrl?: string
+  /** LRCLIB record holding the lyrics; null with `lyricsPinned` means "has no lyrics". */
+  lrclibId?: number | null
+  /** The user picked the lyrics (or "no lyrics") themselves; automatic matching stays off. */
+  lyricsPinned?: boolean
 }
 
 export type Playlist = {
@@ -152,6 +158,8 @@ function trackFromDetail(audio: AudioResponse): Track {
     tags: [],
     addedAt: audio.createdAt,
     coverVersion: audio.coverVersion ?? undefined,
+    lrclibId: audio.lrclibId ?? null,
+    lyricsPinned: audio.lyricsPinned ?? false,
   }
 }
 
@@ -194,6 +202,7 @@ type LibraryValue = {
   addFetchedUpload: (input: UrlUploadInput) => Promise<string>
   removeTrack: (id: string) => Promise<void>
   setTrackDuration: (id: string, duration: number) => void
+  setTrackLyrics: (id: string, input: AudioLyricsInput) => Promise<void>
   updateTrack: (id: string, input: UpdateAudioInput) => Promise<void>
   createPlaylist: (input: { name: string }) => Promise<Playlist>
   updatePlaylist: (id: string, patch: { name?: string }) => Promise<void>
@@ -306,6 +315,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  const setTrackLyrics = useCallback(async (id: string, input: AudioLyricsInput) => {
+    const saved = await updateAudioLyrics(id, input)
+    setTracks((prev) =>
+      prev.map((track) =>
+        track.id === id
+          ? { ...track, lrclibId: saved.lrclibId ?? null, lyricsPinned: saved.lyricsPinned ?? false }
+          : track
+      )
+    )
+  }, [])
+
   const updateTrack = useCallback(async (id: string, input: UpdateAudioInput) => {
     const updated = trackFromDetail(await updateAudio(id, input))
     setTracks((prev) =>
@@ -402,6 +422,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       addFetchedUpload,
       removeTrack,
       setTrackDuration,
+      setTrackLyrics,
       updateTrack,
       createPlaylist,
       updatePlaylist,
@@ -422,6 +443,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       addFetchedUpload,
       removeTrack,
       setTrackDuration,
+      setTrackLyrics,
       updateTrack,
       createPlaylist,
       updatePlaylist,
