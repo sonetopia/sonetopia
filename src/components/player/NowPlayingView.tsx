@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router-dom"
 import { cn } from "cn"
 import {
@@ -21,6 +21,13 @@ import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
 import { LyricsPanel } from "@/components/player/LyricsPanel"
 import { usePlayer } from "@/components/player/PlayerProvider"
+
+const AnimatedLyricsView = lazy(() =>
+  import("@/components/player/AnimatedLyricsView").then((m) => ({
+    default: m.AnimatedLyricsView,
+  }))
+)
+import { exitFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { AUDIO_KINDS, formatDuration } from "@/lib/library"
 import type { RepeatMode } from "@/lib/playback"
 
@@ -34,6 +41,7 @@ const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : 
 const PANELS = [
   { value: "queue", label: "Queue" },
   { value: "lyrics", label: "Lyrics" },
+  { value: "animated", label: "Animated" },
 ] as const
 
 const QUEUE_ROW_HEIGHT = 60
@@ -70,7 +78,12 @@ export function NowPlayingView() {
   const [queueViewportHeight, setQueueViewportHeight] = useState(480)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
-  const [panel, setPanel] = useState<"queue" | "lyrics">("queue")
+  const [panel, setPanel] = useState<"queue" | "lyrics" | "animated">("queue")
+  // Fullscreen on the animated panel is about the stage alone: no header, no side panel.
+  const focusMode = useIsFullscreen() && panel === "animated"
+
+  // Leaving this page must not leave the browser stuck in fullscreen.
+  useEffect(() => exitFullscreen, [])
 
   // "default" means this page was the first entry in the session (reload, deep link).
   const close = useCallback(() => {
@@ -153,7 +166,7 @@ export function NowPlayingView() {
     <div className="flex h-svh w-full flex-col overflow-hidden bg-background text-foreground">
       <h1 className="sr-only">Now playing</h1>
 
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5">
+      <header className={cn("flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5", focusMode && "hidden")}>
         <div className="flex min-w-0 items-center gap-2">
           <Button variant="ghost" size="icon-sm" aria-label="Close full player" onClick={close}>
             <ChevronDown />
@@ -165,6 +178,11 @@ export function NowPlayingView() {
         </div>
       </header>
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {panel === "animated" ? (
+            <Suspense fallback={<div className="min-h-0 flex-1 bg-background" />}>
+              <AnimatedLyricsView />
+            </Suspense>
+          ) : (
             <section className="flex shrink-0 flex-col items-center justify-center gap-3 bg-linear-to-b from-accent/60 to-transparent p-4 text-center sm:gap-4 sm:p-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             <AudioCover
               track={current}
@@ -245,8 +263,15 @@ export function NowPlayingView() {
               />
             </div>
             </section>
+          )}
 
-          <aside className="flex min-h-0 flex-1 flex-col border-t lg:w-96 lg:flex-none lg:border-t-0 lg:border-l">
+          <aside
+            className={cn(
+              "flex min-h-0 flex-col border-t lg:w-96 lg:flex-none lg:border-t-0 lg:border-l",
+              panel === "animated" ? "shrink-0" : "flex-1",
+              focusMode && "hidden"
+            )}
+          >
             <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
               <SegmentedControl
                 aria-label="Side panel"
@@ -261,7 +286,13 @@ export function NowPlayingView() {
                 </Button>
               ) : null}
             </div>
-            {panel === "lyrics" ? <LyricsPanel /> : null}
+            {panel === "lyrics" ? (
+              <LyricsPanel />
+            ) : panel === "animated" ? (
+              <div className="hidden min-h-0 flex-1 flex-col lg:flex">
+                <LyricsPanel />
+              </div>
+            ) : null}
             <ul
               hidden={panel !== "queue"}
               ref={queueRef}
