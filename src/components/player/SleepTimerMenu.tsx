@@ -21,21 +21,28 @@ const PRESETS = [
   { minutes: 90, label: "1.5 hours" },
 ]
 
-function useCountdown(endsAt: number | null) {
+/**
+ * Seconds left, ticking once a second. `now` only advances while a timer runs, so right after a
+ * timer is set it is stale (page load, or the last tick of an earlier timer); never count from
+ * before `startedAt`, or the first frame shows a few seconds (or minutes) too many.
+ */
+function useCountdown(timer: { startedAt: number; endsAt: number } | null) {
   const [now, setNow] = useState(() => Date.now())
+  const endsAt = timer?.endsAt ?? null
   useEffect(() => {
     if (endsAt === null) return
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [endsAt])
-  return endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
+  if (!timer) return null
+  return Math.max(0, Math.ceil((timer.endsAt - Math.max(now, timer.startedAt)) / 1000))
 }
 
 /** Sidebar entry: pick when playback stops; shows the countdown while a timer runs. */
 export function SleepTimerMenu() {
   const { sleepTimer, setSleepTimer } = usePlayer()
   const { isMobile, setOpenMobile } = useSidebar()
-  const remaining = useCountdown(sleepTimer?.kind === "time" ? sleepTimer.endsAt : null)
+  const remaining = useCountdown(sleepTimer?.kind === "time" ? sleepTimer : null)
   const status =
     sleepTimer?.kind === "track"
       ? "End of track"
