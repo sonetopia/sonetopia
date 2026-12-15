@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Check, MoonStar, TimerOff } from "lucide-react"
+import { Check, Clock, MoonStar, SlidersHorizontal, TimerOff } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuBadge, SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { SleepTimerDialog, type SleepTimerTab } from "@/components/player/SleepTimerDialog"
 import { formatDuration } from "@/lib/library"
 
 const PRESETS = [
@@ -50,53 +51,87 @@ export function SleepTimerMenu() {
         ? formatDuration(remaining)
         : null
 
+  const [dialog, setDialog] = useState<{ open: boolean; tab: SleepTimerTab; session: number }>({
+    open: false,
+    tab: "duration",
+    session: 0,
+  })
+
   const choose = (value: number | "track" | null) => {
     setSleepTimer(value)
     setOpenMobile(false)
   }
 
+  // On mobile the sidebar is a sheet that unmounts this menu when it closes, so it stays open
+  // behind the dialog and closes once a timer is chosen.
+  const openDialog = (tab: SleepTimerTab) =>
+    setDialog((prev) => ({ open: true, tab, session: prev.session + 1 }))
+  const closeDialog = () => setDialog((prev) => ({ ...prev, open: false }))
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <SidebarMenuButton
-            tooltip={status ? `Sleep timer · ${status}` : "Sleep timer"}
-            isActive={sleepTimer !== null}
-          />
-        }
-      >
-        <MoonStar />
-        <span>Sleep timer</span>
-      </DropdownMenuTrigger>
-      {status ? <SidebarMenuBadge>{status}</SidebarMenuBadge> : null}
-      <DropdownMenuContent
-        side={isMobile ? "bottom" : "right"}
-        align="start"
-        sideOffset={4}
-        className="w-48"
-      >
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Stop playback after</DropdownMenuLabel>
-          {PRESETS.map((preset) => (
-            <DropdownMenuItem key={preset.minutes} onClick={() => choose(preset.minutes)}>
-              {preset.label}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <SidebarMenuButton
+              tooltip={status ? `Sleep timer · ${status}` : "Sleep timer"}
+              isActive={sleepTimer !== null}
+            />
+          }
+        >
+          <MoonStar />
+          <span>Sleep timer</span>
+        </DropdownMenuTrigger>
+        {status ? <SidebarMenuBadge>{status}</SidebarMenuBadge> : null}
+        <DropdownMenuContent
+          side={isMobile ? "bottom" : "right"}
+          align="start"
+          sideOffset={4}
+          className="w-48"
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Stop playback after</DropdownMenuLabel>
+            {PRESETS.map((preset) => (
+              <DropdownMenuItem key={preset.minutes} onClick={() => choose(preset.minutes)}>
+                {preset.label}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem onClick={() => choose("track")}>
+              End of this track
+              {sleepTimer?.kind === "track" ? <Check className="ml-auto" /> : null}
             </DropdownMenuItem>
-          ))}
-          <DropdownMenuItem onClick={() => choose("track")}>
-            End of this track
-            {sleepTimer?.kind === "track" ? <Check className="ml-auto" /> : null}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => openDialog("duration")}>
+            <SlidersHorizontal />
+            Custom…
           </DropdownMenuItem>
-        </DropdownMenuGroup>
-        {sleepTimer ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => choose(null)}>
-              <TimerOff />
-              Turn off timer
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuItem onClick={() => openDialog("clock")}>
+            <Clock />
+            Stop at…
+          </DropdownMenuItem>
+          {sleepTimer ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => choose(null)}>
+                <TimerOff />
+                Turn off timer
+              </DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <SleepTimerDialog
+        open={dialog.open}
+        session={dialog.session}
+        tab={dialog.tab}
+        onTabChange={(tab) => setDialog((prev) => ({ ...prev, tab }))}
+        onClose={closeDialog}
+        onConfirm={(minutes) => {
+          closeDialog()
+          choose(minutes)
+        }}
+      />
+    </>
   )
 }
