@@ -1,3 +1,5 @@
+import { announceSupport } from "@/lib/support"
+
 export type StorageUsage = {
   usedBytes: number
   maxBytes: number | null
@@ -64,6 +66,9 @@ export function storageQuotaError(usage: StorageUsage, neededBytes: number) {
   const remaining =
     usage.remainingBytes ?? Math.max(0, (usage.maxBytes ?? 0) - usage.usedBytes)
   if (neededBytes <= remaining) return null
+
+  // Running out of room is also a moment to explain, kindly, why and how to help.
+  announceSupport("storage")
 
   return `Not enough storage. This upload needs ${formatBytes(neededBytes)}, but only ${formatBytes(remaining)} is available.`
 }

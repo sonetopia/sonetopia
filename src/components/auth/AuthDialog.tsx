@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { AuthForm, type AuthMode } from "@/components/auth/AuthForm"
 import { UNAUTHORIZED_EVENT } from "@/lib/session"
+import { SUPPORT_EVENT, type SupportReason } from "@/lib/support"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 
 type AuthDialogValue = {
@@ -34,6 +35,15 @@ export function AuthDialogProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+  }, [])
+
+  // Being put on the waiting list ends the sign-up: the support dialog takes over.
+  useEffect(() => {
+    const handleSupport = (event: Event) => {
+      if ((event as CustomEvent<SupportReason>).detail === "users") setOpen(false)
+    }
+    window.addEventListener(SUPPORT_EVENT, handleSupport)
+    return () => window.removeEventListener(SUPPORT_EVENT, handleSupport)
   }, [])
 
   return (

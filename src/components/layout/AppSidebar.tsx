@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation } from "react-router-dom"
 import {
   HardDriveUpload,
+  Heart,
   LayoutDashboard,
   Library,
   ListMusic,
@@ -10,6 +11,7 @@ import {
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -25,12 +27,13 @@ import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { Separator } from "@/components/ui/separator"
 import { useLibrary } from "@/lib/library"
 import { useAuth } from "@/lib/auth"
+import { useSupport } from "@/components/support/SupportDialog"
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/library", label: "Library", icon: Library },
   { to: "/queue", label: "Queue", icon: ListOrdered },
-  { to: "/upload", label: "Upload", icon: HardDriveUpload },
+  { to: "/upload", label: "Add audio", icon: HardDriveUpload },
 ]
 
 export function AppSidebar() {
@@ -38,6 +41,7 @@ export function AppSidebar() {
   const { playlists, createPlaylist } = useLibrary()
   const { user } = useAuth()
   const { current } = usePlayer()
+  const { openSupport } = useSupport()
   // the mobile sidebar is a sheet, so it has to close itself when a link navigates
   const { setOpenMobile } = useSidebar()
   const closeMobile = () => setOpenMobile(false)
@@ -136,6 +140,22 @@ export function AppSidebar() {
           </>
         ) : null}
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Support this project"
+              onClick={() => {
+                closeMobile()
+                openSupport("general")
+              }}
+            >
+              <Heart />
+              <span>Support this project</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )

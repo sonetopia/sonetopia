@@ -6,6 +6,7 @@ import {
   SIGN_IN_REQUIRED_MESSAGE,
 } from "@/lib/session"
 import { refreshAccessToken } from "@/lib/token-refresh"
+import { announceSupport } from "@/lib/support"
 
 export { apiRootUrl, apiUrl, mediaUrl }
 
@@ -74,6 +75,12 @@ async function send<T>(
           notifyUnauthorized()
           throw new ApiError(SIGN_IN_REQUIRED_MESSAGE, 401)
         }
+      }
+      // The server is out of room: say so kindly instead of leaving a bare error.
+      if (response.status === 507) {
+        announceSupport("storage")
+      } else if (response.status === 403 && /registration is closed/i.test(body?.errors ?? "")) {
+        announceSupport("users")
       }
       // Proxies answer 502/504 with an HTML page, so there is no `errors` to show.
       throw new ApiError(body?.errors || fallbackMessage(response.status), response.status)

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AuthDialogProvider } from "@/components/auth/AuthDialog"
+import { SupportDialogProvider } from "@/components/support/SupportDialog"
 import { AppShell } from "@/components/layout/AppShell"
 import { PublicShell } from "@/components/layout/PublicShell"
 import { NowPlayingView } from "@/components/player/NowPlayingView"
@@ -31,6 +32,7 @@ function App() {
     <NotificationToast>
       <AuthProvider>
         <AuthDialogProvider>
+          <SupportDialogProvider>
           <SessionProviders>
             <PlayerProvider>
               <TooltipProvider>
@@ -63,6 +65,7 @@ function App() {
               </TooltipProvider>
             </PlayerProvider>
           </SessionProviders>
+          </SupportDialogProvider>
         </AuthDialogProvider>
       </AuthProvider>
     </NotificationToast>
