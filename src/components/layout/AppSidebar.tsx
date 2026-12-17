@@ -1,5 +1,6 @@
 import { Link, NavLink, useLocation } from "react-router-dom"
 import {
+  Clapperboard,
   HardDriveUpload,
   Heart,
   LayoutDashboard,
@@ -34,6 +35,7 @@ const NAV = [
   { to: "/library", label: "Library", icon: Library },
   { to: "/queue", label: "Queue", icon: ListOrdered },
   { to: "/upload", label: "Add audio", icon: HardDriveUpload },
+  { to: "/exports", label: "Exports", icon: Clapperboard },
 ]
 
 export function AppSidebar() {

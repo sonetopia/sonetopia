@@ -1,6 +1,8 @@
 import { memo, useEffect, useId, useMemo, useRef } from "react"
 import { cn } from "cn"
+import { SonetopiaMark } from "@/components/shared"
 import winningSonArt from "@/assets/winning-son.jpg"
+import { PAINTING } from "@/lib/winning-son-painting"
 import type { LyricLine } from "@/lib/lyrics"
 import type { Track } from "@/lib/library"
 import { formatDuration } from "@/lib/library"
@@ -59,6 +61,21 @@ function WinningSonTheme({ lines, activeIndex }: AnimatedThemeProps) {
         >
           Are ya winning, son?
         </p>
+
+        {/* The logo as a hand-drawn painting on the wall, in the same pen as the artwork */}
+        <svg
+          aria-hidden="true"
+          viewBox={`0 0 ${PAINTING.width} ${PAINTING.height}`}
+          className="pointer-events-none absolute top-[18%] right-[4.5%] w-[24.4%] overflow-visible"
+          fill="none"
+          stroke="#0d0d0f"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        >
+          {PAINTING.strokes.map((stroke, index) => (
+            <path key={index} d={stroke.d} strokeWidth={stroke.width} />
+          ))}
+        </svg>
 
         {/* Anchored floor gap between dad's doorway and lying son. Hidden during instrumental
             gaps so the empty note never falls back to Dad's caption. */}
@@ -377,8 +394,9 @@ function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
             <span className="size-3 rounded-full bg-[#febc2e]" />
             <span className="size-3 rounded-full bg-[#28c840]" />
           </div>
-          <span className="absolute inset-x-24 truncate text-center">
-            {filename} — sonetopia
+          <span className="absolute inset-x-24 flex items-center justify-center gap-1.5 truncate">
+            <SonetopiaMark className="size-3.5 shrink-0 text-[#f7824c]" />
+            <span className="truncate">{filename} — Sonetopia</span>
           </span>
         </div>
 
@@ -598,6 +616,11 @@ function DistortedTheme({
         </defs>
       </svg>
 
+      {/* The logo as a faint ghost on the tape */}
+      <SonetopiaMark
+        className="pointer-events-none absolute top-1/2 left-1/2 aspect-square h-[62%] w-auto -translate-x-1/2 -translate-y-1/2 text-white opacity-[0.05]"
+      />
+
       {/* Film grain */}
       <svg
         aria-hidden="true"
@@ -643,6 +666,9 @@ function DistortedTheme({
       >
         <span className="absolute top-5 left-5 sm:top-7 sm:left-7">
           {isPlaying ? "PLAY ▶" : "PAUSE ❚❚"}
+        </span>
+        <span className="absolute top-5 left-1/2 hidden -translate-x-1/2 sm:top-7 sm:block">
+          SONETOPIA
         </span>
         <span className="lyrics-flicker absolute top-5 right-5 text-[#ff2a4f]/80 sm:top-7 sm:right-7">
           ● REC
@@ -752,6 +778,13 @@ function ChatTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
   return (
     <div className="flex h-full w-full items-center justify-center p-3 sm:p-6">
       <div className="flex h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm">
+        {/* App bar: the brand sits in the panel above the conversation */}
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/50 px-4 py-2.5">
+          <SonetopiaMark className="size-5 text-primary" />
+          <span className="text-sm font-semibold">Sonetopia</span>
+          <span className="ml-auto text-xs text-muted-foreground">Messages</span>
+        </div>
+
         {/* Conversation header */}
         <div className="flex shrink-0 items-center gap-3 border-b px-4 py-3">
           <div className="relative size-9 shrink-0">
@@ -911,6 +944,11 @@ function KineticTheme({ lines, activeIndex, lineProgress, track, isPlaying }: An
         className="pointer-events-none absolute inset-0 bg-linear-to-b from-black/35 via-black/45 to-black/70"
       />
 
+      <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex items-center justify-center gap-2 text-white/80 sm:top-6">
+        <SonetopiaMark className="size-5" />
+        <span className="text-xs font-semibold tracking-[0.3em] uppercase">Sonetopia</span>
+      </div>
+
       <div className="relative z-10 flex max-w-3xl flex-col items-center gap-6 text-center">
         <p className="min-h-7 text-lg font-semibold text-white/35 blur-[0.6px] transition-all duration-500 sm:text-xl">
           {prev || " "}
@@ -987,8 +1025,8 @@ function VinylTheme({ lines, activeIndex, track, isPlaying }: AnimatedThemeProps
               {coverUrl ? (
                 <img src={coverUrl} alt="" className="size-full object-cover" />
               ) : (
-                <div className="flex size-full items-center justify-center text-sm font-semibold tracking-widest text-amber-50">
-                  LP
+                <div className="flex size-full items-center justify-center text-amber-50">
+                  <SonetopiaMark className="size-[62%]" />
                 </div>
               )}
               <span
@@ -1035,7 +1073,10 @@ function VinylTheme({ lines, activeIndex, track, isPlaying }: AnimatedThemeProps
             className="mb-5 flex items-center justify-center gap-3 text-[10px] tracking-[0.18em] text-muted-foreground uppercase sm:justify-start"
             style={{ fontFamily: MONO_FONT }}
           >
-            <span className="shrink-0 whitespace-nowrap text-primary">Side A</span>
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-primary">
+              <SonetopiaMark className="size-3.5" />
+              Sonetopia
+            </span>
             <span className="h-px w-6 shrink-0 bg-border" />
             <span className="min-w-0 truncate">{track.artist}</span>
             <span className="ml-auto hidden shrink-0 whitespace-nowrap tabular-nums sm:inline">

@@ -3,6 +3,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -37,12 +38,12 @@ export function ShortcutsDialogProvider({ children }: { children: ReactNode }) {
     <ShortcutsContext.Provider value={value}>
       {children}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-md">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[85svh] flex-col overflow-hidden sm:max-w-md">
+          <DialogHeader className="shrink-0">
             <DialogTitle>Keyboard shortcuts</DialogTitle>
             <DialogDescription>They work anywhere, except while typing or with a dialog open.</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-4">
+          <div className="scrollbar-none -mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
             {SHORTCUT_GROUPS.map((group) => (
               <section key={group} aria-labelledby={`shortcuts-${group}`} className="flex flex-col gap-1.5">
                 <h3 id={`shortcuts-${group}`} className="text-xs font-medium text-muted-foreground">
@@ -79,6 +80,7 @@ export function ShortcutsDialogProvider({ children }: { children: ReactNode }) {
               </section>
             ))}
           </div>
+          <DialogFooter className="shrink-0" showCloseButton />
         </DialogContent>
       </Dialog>
     </ShortcutsContext.Provider>
