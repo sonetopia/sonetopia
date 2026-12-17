@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   buildCodeDocument,
+  codeRowForLine,
   formatLyricAsCode,
   glitchText,
   lineProgressAt,
@@ -129,7 +130,9 @@ describe("animated-lyrics helpers", () => {
     expect(text.filter((line) => line === "")).toHaveLength(1)
 
     const lyricRows = rows.filter((row) => row.kind === "lyric")
-    expect(lyricRows.map((row) => row.lyricIndex)).toEqual(lines.map((_, i) => i))
+    // The 4-second silence (line 3) is too short to show as a pause, so it has no row.
+    expect(lyricRows.map((row) => row.lyricIndex)).toEqual([0, 1, 2, 4, 5, 6, 7, 8])
+    expect(text).not.toContain("await pause(4);")
     expect(lyricRows.every((row) => row.section !== null && row.indent >= 1)).toBe(true)
     expect(lyricRows.find((r) => r.lyricIndex === 1)?.pill).toEqual({
       label: "ringing",
@@ -201,5 +204,63 @@ describe("animated-lyrics helpers", () => {
       text: `line number ${i} unique`,
     }))
     expect(splitLyricSections(lines).map((s) => s.name)).toEqual(["verse1", "verse2"])
+  })
+
+  it("shows a pause only for a real gap, and keeps the cursor on the last line otherwise", () => {
+    const lines = [
+      { time: 0, text: "first line" },
+      { time: 3, text: "" }, // 2s of silence: hidden
+      { time: 5, text: "second line" },
+      { time: 8, text: "" }, // 7s of silence: shown
+      { time: 15, text: "third line" },
+    ]
+    const rows = buildCodeDocument(lines, { title: "Song", artist: "Band", duration: 20 })
+    const text = rows.map((row) => render(row.tokens))
+    expect(text).not.toContain("await pause(2);")
+    expect(text).toContain("await pause(7);")
+
+    // The hidden silence has no row: the cursor stays on "first line", already fully typed.
+    const first = rows.findIndex((row) => row.lyricIndex === 0)
+    expect(codeRowForLine(rows, 1)).toEqual({ row: first, own: false })
+    expect(codeRowForLine(rows, 0)).toEqual({ row: first, own: true })
+    expect(codeRowForLine(rows, -1)).toEqual({ row: -1, own: false })
+  })
+
+  it("does not leave a part of one single line on its own", () => {
+    const lines = [
+      { time: 0, text: "one" },
+      { time: 3, text: "two" },
+      { time: 6, text: "three" },
+      { time: 9, text: "" },
+      { time: 12, text: "lonely line" },
+      { time: 15, text: "" },
+      { time: 18, text: "four" },
+      { time: 21, text: "five" },
+    ]
+    const sections = splitLyricSections(lines)
+    expect(sections.every((s) => s.indices.filter((i) => lines[i].text).length > 1)).toBe(true)
+    expect(sections.flatMap((s) => s.indices)).toEqual(lines.map((_, i) => i))
+  })
+
+  it("never writes an `else` without an `if`, or a dangling `&&` / `??` at the start", () => {
+    const code = (texts: string[]) => {
+      const lines = texts.map((text, i) => ({ time: i * 3, text }))
+      return buildCodeDocument(lines, { title: "Song", artist: "Band", duration: 60 })
+        .filter((row) => row.kind === "lyric")
+        .map((row) => render(row.tokens))
+    }
+    // "But" continues the line above as `??`, and the semicolon moves to the end.
+    const joined = code(["You walked past me", "But I wasn't there"])
+    expect(joined).toHaveLength(2)
+    expect(joined[0]).not.toMatch(/;$/)
+    expect(joined[1]).toMatch(/^\?\? .*;$/)
+    expect(joined.join("\n")).not.toMatch(/\belse\b/)
+    // With nothing above to continue, it is just a statement.
+    expect(code(["But I wasn't there"])[0]).not.toMatch(/^(\?\?|&&|\|\|)/)
+    expect(code(["(ooh)", "And you know"])[1]).not.toMatch(/^(\?\?|&&|\|\|)/)
+    // An `if (...) return;` above is left alone.
+    const guarded = code(["If you stay here", "And I know"])
+    expect(guarded[0]).toMatch(/^if \(.*\) return;$/)
+    expect(guarded[1]).not.toMatch(/^&&/)
   })
 })

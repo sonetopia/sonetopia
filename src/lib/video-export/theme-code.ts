@@ -1,5 +1,6 @@
 import {
   buildCodeDocument,
+  codeRowForLine,
   lineProgressAt,
   toCodeFilename,
   type CodeRow,
@@ -121,13 +122,16 @@ export function drawCode(
   // what has been typed so far
   const rows = documentFor(lines, title, artist, duration)
   const active = activeLineIndex(lines, time)
-  const activeRow = active >= 0 ? rows.findIndex((row) => row.lyricIndex === active) : -1
+  const { row: activeRow, own: typingOwnRow } = codeRowForLine(rows, active)
   const firstLyric = rows.findIndex((row) => row.kind === "lyric")
   const cursorRow = activeRow >= 0 ? activeRow : Math.max(0, firstLyric)
   const progress = lineProgressAt(lines, active, time, duration)
   const total = activeRow >= 0 ? glyphsOf(rows[activeRow]).length : 0
+  // A silent line with no row of its own leaves the last written line as it is.
   const typedChars =
-    activeRow >= 0 ? Math.max(1, Math.ceil(total * Math.min(1, progress / 0.7))) : 0
+    activeRow >= 0
+      ? Math.max(1, Math.ceil(total * (typingOwnRow ? Math.min(1, progress / 0.7) : 1)))
+      : 0
 
   ctx.font = `500 22px ${MONO}`
   const charWidth = ctx.measureText("M").width
@@ -156,7 +160,7 @@ export function drawCode(
   const reach = (count: number) => Math.max(0, (count + 1) * charWidth - (codeWidth - margin))
   const typedReach = reach(shown[shown.length - 1]?.glyphs.length ?? 0)
   const previousReach = cursorRow > 0 ? reach(rowGlyphs(cursorRow - 1).length) : 0
-  const sinceStart = activeRow >= 0 ? time - lines[active].time : 1
+  const sinceStart = activeRow >= 0 && typingOwnRow ? time - lines[active].time : 1
   const ease = 1 - Math.pow(1 - Math.min(1, Math.max(0, sinceStart / 0.35)), 3)
   const scrollX = previousReach + (typedReach - previousReach) * ease
 

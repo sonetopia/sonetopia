@@ -1025,7 +1025,8 @@ export function lyricToStatement(text: string, durationMs: number): CodeToken[] 
     prefix = [tok("operator", "|| ")]
     startIndex = 1
   } else if ((cleanLower[0] === "but" || cleanLower[0] === "tapi") && rawWords.length > 1) {
-    prefix = [tok("control", "else"), SP]
+    // `else` would be invalid without an `if` above it; `??` reads as "or else" and always works.
+    prefix = [tok("operator", "?? ")]
     startIndex = 1
   }
 
@@ -1154,24 +1155,34 @@ export function splitLyricSections(lines: LyricLine[]): LyricSection[] {
   })
   if (current.length > 0) groups.push(current)
 
-  const parts = groups.flatMap((group) => splitLongSection(group, lines))
+  const rawParts = groups.flatMap((group) => splitLongSection(group, lines))
 
   // A line is "echoed" when a similar line is sung in a different part of the song — that is
   // what makes a chorus: it comes back. Repeats inside one part (a "la la la" run) don't count.
   const wordSets = lines.map(
     (line) => new Set(normalizeLyric(line.text).split(" ").filter(Boolean))
   )
-  const sungIn = parts.map((part) => part.filter((index) => lines[index].text.trim()))
-  const isChorus = sungIn.map((sung, partIndex) => {
+  const sungOf = (part: number[]) => part.filter((index) => lines[index].text.trim())
+  const rawSung = rawParts.map(sungOf)
+  const rawChorus = rawSung.map((sung, partIndex) => {
     if (sung.length < 2) return false
     const echoed = sung.filter((index) =>
-      sungIn.some(
+      rawSung.some(
         (other, otherIndex) =>
           otherIndex !== partIndex && other.some((o) => similarWords(wordSets[index], wordSets[o]))
       )
     )
     return echoed.length / sung.length >= 0.6
   })
+
+  // A part of one single line is not worth its own function: it joins the closest neighbour.
+  const merged = absorbLoneLines(
+    rawParts.map((indices, i) => ({ indices, chorus: rawChorus[i] })),
+    lines
+  )
+  const parts = merged.map((part) => part.indices)
+  const sungIn = parts.map(sungOf)
+  const isChorus = merged.map((part) => part.chorus)
 
   let verse = 0
   let chorus = 0
@@ -1212,6 +1223,38 @@ export function splitLyricSections(lines: LyricLine[]): LyricSection[] {
   })
 }
 
+const LONE_LINE_MAX_GAP_SECONDS = 12
+
+/**
+ * Joins a part that holds only one sung line to the neighbouring verse-like part it sits
+ * closest to (in time), unless that neighbour is a chorus or it is far from both.
+ */
+function absorbLoneLines(
+  parts: { indices: number[]; chorus: boolean }[],
+  lines: LyricLine[]
+): { indices: number[]; chorus: boolean }[] {
+  const list = parts.map((part) => ({ ...part, indices: [...part.indices] }))
+  const sungOf = (indices: number[]) => indices.filter((index) => lines[index].text.trim())
+  const joinable = (part?: { indices: number[]; chorus: boolean }) =>
+    part && !part.chorus && sungOf(part.indices).length > 0 ? part : undefined
+
+  for (let i = 0; i < list.length; i++) {
+    const sung = sungOf(list[i].indices)
+    if (list[i].chorus || sung.length !== 1) continue
+    const time = lines[sung[0]].time
+    const before = joinable(list[i - 1])
+    const after = joinable(list[i + 1])
+    const gapBefore = before ? time - lines[sungOf(before.indices).at(-1)!].time : Infinity
+    const gapAfter = after ? lines[sungOf(after.indices)[0]].time - time : Infinity
+    if (Math.min(gapBefore, gapAfter) > LONE_LINE_MAX_GAP_SECONDS) continue
+    if (before && gapBefore <= gapAfter) before.indices.push(...list[i].indices)
+    else after!.indices.unshift(...list[i].indices)
+    list.splice(i, 1)
+    i--
+  }
+  return list
+}
+
 /** Two lines count as "the same" when they share most of their words. */
 function similarWords(a: Set<string>, b: Set<string>): boolean {
   if (a.size === 0 || b.size === 0) return false
@@ -1239,6 +1282,29 @@ function splitLongSection(group: number[], lines: LyricLine[]): number[][] {
     ...splitLongSection(group.slice(0, cut), lines),
     ...splitLongSection(group.slice(cut), lines),
   ]
+}
+
+/** Pauses shorter than this (in seconds) are left out of the code theme. */
+const MIN_VISIBLE_PAUSE_SECONDS = 5
+
+/**
+ * The code row that belongs to the lyric line being sung. A silent line whose pause is hidden
+ * has no row of its own, so the cursor stays on the last line written; `own` is false then and
+ * that line should be shown as finished, not typed again.
+ */
+export function codeRowForLine(
+  rows: CodeRow[],
+  lineIndex: number
+): { row: number; own: boolean } {
+  if (lineIndex < 0) return { row: -1, own: false }
+  let before = -1
+  for (let i = 0; i < rows.length; i++) {
+    const { kind, lyricIndex } = rows[i]
+    if (kind !== "lyric") continue
+    if (lyricIndex === lineIndex) return { row: i, own: true }
+    if (lyricIndex < lineIndex) before = i
+  }
+  return { row: before, own: false }
 }
 
 /**
@@ -1306,20 +1372,35 @@ export function buildCodeDocument(
     for (const index of indices) {
       const line = lines[index]
       const nextTime = lines[index + 1]?.time ?? Math.max(line.time + 4, meta.duration)
+      // A short silence is not worth a line of code; only a real instrumental gap shows a pause.
+      if (!line.text.trim() && nextTime - line.time < MIN_VISIBLE_PAUSE_SECONDS) continue
       let tokens = lyricToStatement(line.text, (nextTime - line.time) * 1000)
       let continuation = tokens[0]?.kind === "operator" && tokens[0].text !== "!"
       if (continuation) {
         // `&& …` continues the previous statement: move its semicolon to the end of this line.
         const prevRow = rows[rows.length - 1]
         const prevLast = prevRow?.tokens[prevRow.tokens.length - 1]
-        if (prevRow?.kind === "lyric" && prevLast?.kind === "punct" && prevLast.text.endsWith(";")) {
+        const prevFirst = prevRow?.tokens[0]
+        // Gluing `&& …` onto an `if (…) return;` or onto a pause would not make sense.
+        const prevIsPlain =
+          !(prevFirst?.kind === "control" && ["if", "while"].includes(prevFirst.text)) &&
+          !(prevFirst?.kind === "control" && prevFirst.text === "await" && prevRow.tokens[2]?.text === "pause")
+        if (
+          prevIsPlain &&
+          prevRow?.kind === "lyric" &&
+          prevLast?.kind === "punct" &&
+          prevLast.text.endsWith(";")
+        ) {
           prevRow.tokens = [
             ...prevRow.tokens.slice(0, -1),
             { ...prevLast, text: prevLast.text.slice(0, -1) },
           ]
           tokens = [...tokens, tok("punct", ";")]
         } else {
+          // Nothing to continue (first line, or after a comment): start a statement instead of
+          // leaving a dangling `&&` / `||` / `??` at the front.
           continuation = false
+          tokens = [...tokens.slice(1), tok("punct", ";")]
         }
       }
       const row: CodeRow = {

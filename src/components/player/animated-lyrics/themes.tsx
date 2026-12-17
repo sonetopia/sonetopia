@@ -9,6 +9,7 @@ import { formatDuration } from "@/lib/library"
 import { useCoverUrl } from "@/lib/covers"
 import {
   buildCodeDocument,
+  codeRowForLine,
   glitchText,
   hashText,
   toCodeFilename,
@@ -322,8 +323,8 @@ function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
   )
   const segmentRows = useMemo(() => toSegmentRows(rows), [rows])
   const firstLyricRow = useMemo(() => rows.findIndex((row) => row.kind === "lyric"), [rows])
-  const activeRow = useMemo(
-    () => (activeIndex >= 0 ? rows.findIndex((row) => row.lyricIndex === activeIndex) : -1),
+  const { row: activeRow, own: typingOwnRow } = useMemo(
+    () => codeRowForLine(rows, activeIndex),
     [rows, activeIndex]
   )
   // Before the first lyric the header is already "written"; the cursor waits at the first line.
@@ -340,7 +341,8 @@ function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
       ? segmentRows[activeRow].reduce((sum, segment) => sum + segment.text.length, 0)
       : 0
   // Finish typing at ~70% of the line window so the finished statement lingers.
-  const revealRatio = Math.min(1, lineProgress / 0.7)
+  // (A silent line with no row of its own leaves the last written line as it is.)
+  const revealRatio = typingOwnRow ? Math.min(1, lineProgress / 0.7) : 1
   const visibleChars = activeRow >= 0 ? Math.max(1, Math.ceil(activeChars * revealRatio)) : 0
   const typing = activeRow >= 0 && revealRatio < 1
   const section = rows[cursorRow]?.section ?? null
