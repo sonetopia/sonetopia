@@ -1,0 +1,102 @@
+const MIME_CANDIDATES = [
+  // level 4.0: needed for 1080×1920
+  'video/mp4;codecs="avc1.640028,mp4a.40.2"',
+  'video/mp4;codecs="avc1.42E028,mp4a.40.2"',
+  "video/mp4",
+  'video/webm;codecs="vp9,opus"',
+  "video/webm",
+]
+
+const FPS = 30
+
+/** The best container this browser can record, MP4 first. Null when it cannot record at all. */
+export function pickMimeType() {
+  if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return null
+  return MIME_CANDIDATES.find((type) => MediaRecorder.isTypeSupported(type)) ?? null
+}
+
+type RecordOptions = {
+  canvas: HTMLCanvasElement
+  context: AudioContext
+  buffer: AudioBuffer
+  start: number
+  end: number
+  /** Draws the frame for `time` seconds into the song. */
+  draw: (time: number) => void
+  onProgress: (ratio: number) => void
+  signal: AbortSignal
+}
+
+/**
+ * Records canvas + audio in real time. The audio comes from the decoded file and drives the
+ * clock, so the lyrics in the video are sample-accurate. Nothing is played out loud.
+ */
+export function recordClip({ canvas, context, buffer, start, end, draw, onProgress, signal }: RecordOptions) {
+  const mimeType = pickMimeType()
+  if (!mimeType) return Promise.reject(new Error("This browser cannot record video"))
+
+  return new Promise<Blob>((resolve, reject) => {
+    const destination = context.createMediaStreamDestination()
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.connect(destination)
+
+    draw(start)
+    const stream = new MediaStream([
+      ...canvas.captureStream(FPS).getVideoTracks(),
+      ...destination.stream.getAudioTracks(),
+    ])
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: 4_000_000,
+      audioBitsPerSecond: 192_000,
+    })
+    const chunks: Blob[] = []
+    let timer = 0
+    let failure: Error | null = null
+
+    const cleanup = () => {
+      window.clearInterval(timer)
+      signal.removeEventListener("abort", onAbort)
+      document.removeEventListener("visibilitychange", onHidden)
+      stream.getTracks().forEach((track) => track.stop())
+      try {
+        source.stop()
+      } catch {
+        // already stopped
+      }
+      source.disconnect()
+    }
+    const finish = (error: Error | null) => {
+      failure = error
+      if (recorder.state !== "inactive") recorder.stop()
+    }
+    const onAbort = () => finish(new DOMException("Export cancelled", "AbortError"))
+    // a hidden tab stops painting, which would freeze the video part of the recording
+    const onHidden = () => {
+      if (document.hidden) finish(new Error("Export stopped: keep this tab open and visible"))
+    }
+
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data)
+    }
+    recorder.onerror = () => finish(new Error("Recording failed"))
+    recorder.onstop = () => {
+      cleanup()
+      if (failure) reject(failure)
+      else resolve(new Blob(chunks, { type: mimeType.split(";")[0] }))
+    }
+    signal.addEventListener("abort", onAbort)
+    document.addEventListener("visibilitychange", onHidden)
+
+    recorder.start(1000)
+    const startedAt = context.currentTime
+    source.start(startedAt, start, end - start)
+    timer = window.setInterval(() => {
+      const elapsed = context.currentTime - startedAt
+      draw(Math.min(end, start + elapsed))
+      onProgress(Math.min(1, elapsed / (end - start)))
+      if (elapsed >= end - start) finish(null)
+    }, 1000 / FPS)
+  })
+}

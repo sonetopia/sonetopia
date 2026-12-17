@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
 import { LyricsFileHelp } from "@/components/player/LyricsFileHelp"
 import { LYRICS_ACCEPT, lyricsFileError } from "@/lib/storage"
+import { SEARCH_DEBOUNCE_MS, isSearchable } from "@/lib/search-input"
 import { formatDuration, useLibrary, type Track } from "@/lib/library"
 import {
   LyricsRateLimitedError,
@@ -106,7 +107,15 @@ function PickerBody({
   const [selectedId, setSelectedId] = useState<number | null>(currentRecordId)
   const [saving, setSaving] = useState(false)
 
-  // One request per submitted query (never per keystroke): LRCLIB rate-limits by IP.
+  // Search while typing, but only after a pause: LRCLIB rate-limits by IP.
+  useEffect(() => {
+    const next = query.trim()
+    if (!isSearchable(next)) return
+    const timer = window.setTimeout(() => setSubmitted(next), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  // One request per settled query, never one per keystroke.
   useEffect(() => {
     let stale = false
     searchLyrics(submitted).then(
@@ -254,7 +263,7 @@ function PickerBody({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <Button type="submit" variant="outline" disabled={!query.trim() || state.status === "loading"}>
+        <Button type="submit" variant="outline" disabled={!query.trim() || (state.status === "loading" && query.trim() === submitted)}>
           Search
         </Button>
       </form>

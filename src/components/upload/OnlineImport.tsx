@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import { Download, Link2, Search, X } from "lucide-react"
 import { fetchAudioByUrl, type AudioSearchResult } from "@/api/audio"
@@ -9,6 +9,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
 import { useAuth } from "@/lib/auth"
+import { SEARCH_DEBOUNCE_MS, isSearchable } from "@/lib/search-input"
 import { useLibrary } from "@/lib/library"
 import { storageQuotaError } from "@/lib/storage"
 import { SearchResults } from "@/components/upload/SearchResults"
@@ -51,6 +52,7 @@ export function OnlineImport() {
   const [input, setInput] = useState("")
   const [withThumbnail, setWithThumbnail] = useState(true)
   const { state: searchState, search, loadMore, retry, reset, markInLibrary } = useAudioSearch()
+  const submittedQuery = searchState.query
   // Imports run behind toasts, several at once; the page stays usable and the import still
   // completes if the user navigates away.
   const [pendingUrls, setPendingUrls] = useState<ReadonlySet<string>>(new Set())
@@ -66,6 +68,18 @@ export function OnlineImport() {
       return next
     })
   }
+
+  // Results follow the typing; a pause is what sends the request. Links are never searched.
+  useEffect(() => {
+    const query = input.trim()
+    if (!query) {
+      reset()
+      return
+    }
+    if (URL_LIKE.test(query) || !isSearchable(query) || query === submittedQuery) return
+    const timer = window.setTimeout(() => search(query), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [input, submittedQuery, search, reset])
 
   function clearInput() {
     setInput("")
@@ -194,7 +208,10 @@ export function OnlineImport() {
           </div>
           <Button
             type="submit"
-            disabled={trimmed.length === 0 || (!isLink && searchState.status === "loading")}
+            disabled={
+              trimmed.length === 0 ||
+              (!isLink && searchState.status === "loading" && trimmed === submittedQuery)
+            }
           >
             {isLink ? <Download /> : <Search />}
             {isLink ? "Add to library" : searchState.status === "loading" ? "Searching..." : "Search"}

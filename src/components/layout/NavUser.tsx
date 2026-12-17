@@ -1,4 +1,4 @@
-import { BadgeCheckIcon, Info, LogIn, LogOut, Moon, Sun } from "lucide-react"
+import { BadgeCheckIcon, Heart, Info, LogIn, LogOut, Moon, Sun } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuthDialog } from "@/components/auth/AuthDialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth"
+import { useSupport } from "@/components/support/SupportDialog"
 
 export function NavUser() {
   const { dark, toggle } = useTheme()
   const { user, signOut } = useAuth()
   const { openAuth } = useAuthDialog()
   const navigate = useNavigate()
+  const { openSupport } = useSupport()
 
   const name = user?.name || user?.username || "Account"
   const email = user?.email ?? ""
@@ -85,6 +87,10 @@ export function NavUser() {
               <Info />
               About Sonetopia
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openSupport("general")}>
+              <Heart />
+              Support this project
+            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
               <LogOut />
               Sign out
@@ -95,6 +101,10 @@ export function NavUser() {
             <DropdownMenuItem onClick={() => navigate("/about")}>
               <Info />
               About Sonetopia
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openSupport("general")}>
+              <Heart />
+              Support this project
             </DropdownMenuItem>
             <DropdownMenuItem onClick={toggle}>
               {dark ? <Sun /> : <Moon />}

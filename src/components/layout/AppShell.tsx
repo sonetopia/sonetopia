@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { cn } from "cn"
 import { AppSidebar } from "@/components/layout/AppSidebar"
+import { InstallButton } from "@/components/install/InstallApp"
 import { NavUser } from "@/components/layout/NavUser"
 import { PlayerBar } from "@/components/player/PlayerBar"
 import { usePlayer } from "@/components/player/PlayerProvider"
@@ -47,7 +48,8 @@ export function AppShell() {
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur">
           <SidebarTrigger className="-ml-1" />
           <Brand subtitle="Audio library" className="md:hidden" />
-          <div className="ml-auto mr-3">
+          <div className="ml-auto mr-3 flex items-center gap-2">
+            <InstallButton />
             <NavUser />
           </div>
         </header>

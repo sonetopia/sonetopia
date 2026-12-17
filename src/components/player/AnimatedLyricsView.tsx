@@ -27,6 +27,7 @@ import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
+import { ExportVideoDialog, type ExportJob } from "@/components/player/ExportVideoDialog"
 import { AnimatedLyricsStage } from "@/components/player/animated-lyrics/themes"
 import {
   ANIMATED_THEMES,
@@ -108,6 +109,8 @@ export function AnimatedLyricsView() {
   const { setTrackLyrics } = useLibrary()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [exportJob, setExportJob] = useState<ExportJob | null>(null)
+  const exportOpen = exportJob !== null
   const [scrub, setScrub] = useState<number | null>(null)
   const [dockHovered, setDockHovered] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -119,7 +122,7 @@ export function AnimatedLyricsView() {
   // The dock tucks away whenever idle inside this stage (even while paused, for clean
   // screenshots); never while hovered, scrubbing, or under an open menu/dialog.
   const dockHidden = useIdle(
-    !pickerOpen && !menuOpen && scrub === null && !dockHovered,
+    !pickerOpen && !menuOpen && !exportOpen && scrub === null && !dockHovered,
     DOCK_IDLE_MS,
     stageRef
   )
@@ -163,7 +166,7 @@ export function AnimatedLyricsView() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-      if (pickerOpen || menuOpen) return
+      if (pickerOpen || menuOpen || exportOpen) return
       const target = event.target as HTMLElement | null
       if (
         target?.closest(
@@ -213,7 +216,7 @@ export function AnimatedLyricsView() {
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [pickerOpen, menuOpen, toggle, previous, next, seek, duration])
+  }, [pickerOpen, menuOpen, exportOpen, toggle, previous, next, seek, duration])
 
   if (!current) return null
 
@@ -406,6 +409,19 @@ export function AnimatedLyricsView() {
                       </DropdownMenuItem>
                     </>
                   ) : null}
+                  {syncedLines ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        // the export renders its own audio; the player would only talk over it
+                        if (isPlaying) toggle()
+                        // the player has no duration until the audio loads (e.g. right after a reload)
+                        const length = duration || current.duration || syncedLines[syncedLines.length - 1].time + 5
+                        setExportJob({ track: current, lines: syncedLines, position, duration: length, theme })
+                      }}
+                    >
+                      Export video… (beta)
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <div className="space-y-1 px-1.5 py-1 text-[11px] text-muted-foreground">
                     <p className="font-medium text-foreground/80">Shortcuts</p>
@@ -433,6 +449,7 @@ export function AnimatedLyricsView() {
           </div>
         </div>
       </div>
+      <ExportVideoDialog job={exportJob} onClose={() => setExportJob(null)} />
       <LyricsPickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}

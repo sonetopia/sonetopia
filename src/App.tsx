@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AuthDialogProvider } from "@/components/auth/AuthDialog"
+import { InstallHelpDialog } from "@/components/install/InstallApp"
 import { SupportDialogProvider } from "@/components/support/SupportDialog"
 import { AppShell } from "@/components/layout/AppShell"
 import { PublicShell } from "@/components/layout/PublicShell"
@@ -67,6 +68,7 @@ function App() {
               </TooltipProvider>
             </PlayerProvider>
           </SessionProviders>
+            <InstallHelpDialog />
           </SupportDialogProvider>
         </AuthDialogProvider>
       </AuthProvider>
