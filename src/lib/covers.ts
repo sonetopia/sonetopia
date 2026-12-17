@@ -108,7 +108,7 @@ function objectUrlFor(audioId: string, version: number, blob: Blob) {
   return url
 }
 
-async function fetchCoverBlob(signedUrl: string): Promise<Blob | null> {
+export async function fetchCoverBlob(signedUrl: string): Promise<Blob | null> {
   for (const target of coverFetchTargets(signedUrl)) {
     try {
       const response = await fetch(target)
