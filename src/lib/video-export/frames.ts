@@ -1,43 +1,46 @@
-import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
+import { ANIMATED_THEMES, type AnimatedThemeId } from "@/lib/animated-lyrics"
+import { PAINTING } from "@/lib/winning-son-painting"
+import { activeLineIndex } from "@/lib/lyrics"
+import {
+  DOODLE,
+  FRAME_HEIGHT,
+  FRAME_WIDTH,
+  MONO,
+  SANS,
+  VT,
+  drawLines,
+  drawLogo,
+  setTracking,
+  ellipsize,
+  type FrameInput,
+} from "@/lib/video-export/frame-kit"
+import { drawChat } from "@/lib/video-export/theme-chat"
+import { drawCode } from "@/lib/video-export/theme-code"
+import { drawDistorted } from "@/lib/video-export/theme-distorted"
+import { drawKinetic } from "@/lib/video-export/theme-kinetic"
 import { wrapText } from "@/lib/video-export/range"
 
-// 9:16. Larger (1080×1920) takes noticeably longer to encode.
-export const FRAME_WIDTH = 720
-export const FRAME_HEIGHT = 1280
+export { FRAME_HEIGHT, FRAME_WIDTH, SAFE_BOTTOM, SAFE_TOP } from "@/lib/video-export/frame-kit"
+export type { FrameAssets, FrameInput } from "@/lib/video-export/frame-kit"
 
-export const EXPORT_THEMES = [
-  { id: "winning-son", label: "Are ya winning son?" },
-  { id: "vinyl", label: "Vinyl Liner" },
-] as const
+export const EXPORT_THEMES = ANIMATED_THEMES.map(({ id, label }) => ({ id, label }))
+export type ExportThemeId = AnimatedThemeId
 
-export type ExportThemeId = (typeof EXPORT_THEMES)[number]["id"]
-
-export type FrameAssets = {
-  art: HTMLImageElement | null
-  logo: HTMLImageElement | null
-  cover: HTMLImageElement | null
-}
-
-export type FrameInput = {
-  theme: ExportThemeId
-  lines: LyricLine[]
-  /** Seconds into the song. */
-  time: number
-  title: string
-  artist: string
-  assets: FrameAssets
-}
-
-const DOODLE = '"Shantell Sans", "Segoe Print", cursive'
-const SANS = '"Geist Variable", system-ui, sans-serif'
+const ART_DROP = 80
 const INK = "#0d0d0f"
 
 /** Canvas draws with a fallback font unless the face has been loaded first. */
 export async function loadFrameFonts() {
   await Promise.all(
-    [`800 34px ${DOODLE}`, `600 56px ${SANS}`, `500 30px ${SANS}`].map((font) =>
-      document.fonts.load(font).catch(() => [])
-    )
+    [
+      `800 34px ${DOODLE}`,
+      `600 56px ${SANS}`,
+      `500 30px ${SANS}`,
+      `800 60px ${SANS}`,
+      `500 22px ${MONO}`,
+      `700 14px ${MONO}`,
+      `400 34px ${VT}`,
+    ].map((font) => document.fonts.load(font).catch(() => []))
   )
 }
 
@@ -45,56 +48,61 @@ export function drawFrame(ctx: CanvasRenderingContext2D, input: FrameInput) {
   ctx.save()
   ctx.textBaseline = "middle"
   ctx.textAlign = "center"
-  if (input.theme === "winning-son") drawWinningSon(ctx, input)
-  else drawVinyl(ctx, input)
-  drawBrand(ctx, input)
+  switch (input.theme) {
+    case "winning-son":
+      drawWinningSon(ctx, input)
+      break
+    case "code":
+      drawCode(ctx, input)
+      break
+    case "distorted":
+      drawDistorted(ctx, input)
+      break
+    case "chat":
+      drawChat(ctx, input)
+      break
+    case "kinetic":
+      drawKinetic(ctx, input)
+      break
+    case "vinyl":
+      drawVinyl(ctx, input)
+      break
+  }
   ctx.restore()
 }
 
-function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
-  if (ctx.measureText(text).width <= maxWidth) return text
-  let out = text
-  while (out && ctx.measureText(`${out}…`).width > maxWidth) out = out.slice(0, -1)
-  return `${out.trimEnd()}…`
-}
-
-function drawLines(
-  ctx: CanvasRenderingContext2D,
-  lines: string[],
-  centerY: number,
-  lineHeight: number
-) {
-  const first = centerY - ((lines.length - 1) * lineHeight) / 2
-  lines.forEach((line, i) => ctx.fillText(line, FRAME_WIDTH / 2, first + i * lineHeight))
-}
-
-/** Small Sonetopia frame at the bottom: logo, name and what is playing. */
-function drawBrand(ctx: CanvasRenderingContext2D, { title, artist, assets }: FrameInput) {
-  const x = 40
-  const y = 1150
-  const width = FRAME_WIDTH - 80
-  ctx.fillStyle = "#fffaf7"
-  ctx.beginPath()
-  ctx.roundRect(x, y, width, 96, 28)
-  ctx.fill()
-  if (assets.logo) ctx.drawImage(assets.logo, x + 22, y + 22, 52, 52)
-  ctx.textAlign = "left"
-  ctx.fillStyle = "#2d241f"
-  ctx.font = `600 26px ${SANS}`
-  ctx.fillText(ellipsize(ctx, title, width - 130), x + 94, y + 34)
-  ctx.fillStyle = "#75665c"
-  ctx.font = `500 21px ${SANS}`
-  ctx.fillText(ellipsize(ctx, `${artist || "Unknown artist"} · Sonetopia`, width - 130), x + 94, y + 66)
-  ctx.textAlign = "center"
+/** The logo as a hand-drawn painting on the wall, with the same strokes as the on-screen theme. */
+function drawPainting(ctx: CanvasRenderingContext2D) {
+  const scale = 1.76
+  ctx.save()
+  ctx.translate(512, 310)
+  ctx.scale(scale, scale)
+  ctx.lineJoin = "round"
+  ctx.lineCap = "round"
+  ctx.strokeStyle = INK
+  for (const stroke of PAINTING.strokes) {
+    ctx.lineWidth = stroke.width
+    ctx.stroke(new Path2D(stroke.d))
+  }
+  ctx.restore()
 }
 
 function drawWinningSon(ctx: CanvasRenderingContext2D, { lines, time, assets }: FrameInput) {
   ctx.fillStyle = "#726B73"
   ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
-  if (assets.art) ctx.drawImage(assets.art, 0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  if (assets.art) {
+    const { naturalWidth: w, naturalHeight: h } = assets.art
+    // The drawing sits lower so the brand card fits above the figure. The strip left empty at
+    // the top is the picture's own first row, stretched, which keeps the wall line going.
+    const drop = ART_DROP
+    ctx.drawImage(assets.art, 0, 0, w, 1, 0, 0, FRAME_WIDTH, drop)
+    ctx.drawImage(assets.art, 0, 0, w, h * (1 - drop / FRAME_HEIGHT), 0, drop, FRAME_WIDTH, FRAME_HEIGHT - drop)
+  }
+
+  drawPainting(ctx)
 
   ctx.save()
-  ctx.translate(FRAME_WIDTH * 0.74, FRAME_HEIGHT * 0.105)
+  ctx.translate(FRAME_WIDTH * 0.74, 212)
   ctx.rotate(-0.035)
   ctx.fillStyle = INK
   ctx.font = `800 26px ${DOODLE}`
@@ -135,12 +143,14 @@ function drawWinningSon(ctx: CanvasRenderingContext2D, { lines, time, assets }: 
 
 function drawVinyl(ctx: CanvasRenderingContext2D, { lines, time, artist, assets }: FrameInput) {
   const cx = FRAME_WIDTH / 2
-  const cy = 390
+  // below the brand card; the sleeve text then ends above the bottom safe line
+  const cy = 470
   ctx.fillStyle = "#fffaf7"
   ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
 
   ctx.save()
   ctx.translate(cx, cy)
+  ctx.scale(0.7, 0.7)
   ctx.rotate(time * 1.2)
   ctx.fillStyle = "#151517"
   ctx.beginPath()
@@ -179,32 +189,57 @@ function drawVinyl(ctx: CanvasRenderingContext2D, { lines, time, artist, assets 
       224
     )
   }
-  ctx.fillStyle = "#fffaf7"
-  ctx.beginPath()
-  ctx.arc(0, 0, 10, 0, Math.PI * 2)
-  ctx.fill()
+  if (cover) {
+    ctx.fillStyle = "#fffaf7"
+    ctx.beginPath()
+    ctx.arc(0, 0, 10, 0, Math.PI * 2)
+    ctx.fill()
+  } else {
+    // no cover: the label carries the logo and turns with the record
+    drawLogo(ctx, assets.logo, -64, -64, 128, "#fffaf7")
+  }
   ctx.restore()
 
   const active = activeLineIndex(lines, time)
   const textAt = (index: number) => lines[index]?.text.trim() ?? ""
   const measure = (t: string) => ctx.measureText(t).width
 
-  ctx.fillStyle = "#c2621d"
+  // the sleeve line: brand, a rule, then the artist
+  ctx.save()
   ctx.font = `600 22px ${SANS}`
-  ctx.fillText(ellipsize(ctx, (artist || "Side A").toUpperCase(), 600), cx, 720)
+  setTracking(ctx, 3)
+  const brand = "SONETOPIA"
+  const brandWidth = ctx.measureText(brand).width
+  const artistText = ellipsize(ctx, (artist || "").toUpperCase(), 600 - brandWidth - 90)
+  const artistWidth = artist ? ctx.measureText(artistText).width : 0
+  const rule = artist ? 44 : 0
+  const total = 28 + 10 + brandWidth + rule + artistWidth
+  let lineX = (FRAME_WIDTH - total) / 2
+  drawLogo(ctx, assets.logo, lineX, 705 - 14, 28)
+  ctx.textAlign = "left"
+  ctx.fillStyle = "#c2621d"
+  ctx.fillText(brand, (lineX += 38), 705)
+  if (artist) {
+    lineX += brandWidth + 12
+    ctx.fillStyle = "rgba(45,36,31,0.25)"
+    ctx.fillRect(lineX, 704, 24, 2)
+    ctx.fillStyle = "#75665c"
+    ctx.fillText(artistText, lineX + 36, 705)
+  }
+  ctx.restore()
 
   ctx.fillStyle = "rgba(45,36,31,0.35)"
   ctx.font = `500 30px ${SANS}`
-  ctx.fillText(ellipsize(ctx, textAt(active - 1), 620), cx, 790)
+  ctx.fillText(ellipsize(ctx, textAt(active - 1), 620), cx, 752)
 
   const rise = active >= 0 ? Math.min(1, Math.max(0, (time - lines[active].time) / 0.25)) : 1
   ctx.globalAlpha = 0.3 + 0.7 * rise
   ctx.fillStyle = "#2d241f"
-  ctx.font = `600 54px ${SANS}`
-  drawLines(ctx, wrapText(measure, textAt(active) || "♪", 620, 3), 920 + 14 * (1 - rise), 66)
+  ctx.font = `600 50px ${SANS}`
+  drawLines(ctx, wrapText(measure, textAt(active) || "♪", 620, 3), 880 + 14 * (1 - rise), 60)
   ctx.globalAlpha = 1
 
   ctx.fillStyle = "rgba(45,36,31,0.3)"
   ctx.font = `500 30px ${SANS}`
-  ctx.fillText(ellipsize(ctx, textAt(active + 1), 620), cx, 1070)
+  ctx.fillText(ellipsize(ctx, textAt(active + 1), 620), cx, 985)
 }

@@ -1,0 +1,225 @@
+import { lineProgressAt } from "@/lib/animated-lyrics"
+import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
+import {
+  FRAME_WIDTH,
+  FRAME_HEIGHT,
+  SAFE_TOP,
+  SANS,
+  clock,
+  drawLogo,
+  ellipsize,
+  type FrameInput,
+} from "@/lib/video-export/frame-kit"
+import { wrapText } from "@/lib/video-export/range"
+
+type Side = "left" | "right"
+
+const sidesCache = new WeakMap<LyricLine[], Side[]>()
+
+/** Who "says" each line: the sender changes after a pause or three lines in a row. */
+function sidesFor(lines: LyricLine[]) {
+  const cached = sidesCache.get(lines)
+  if (cached) return cached
+  const sides: Side[] = []
+  let side: Side = "left"
+  let streak = 0
+  for (let i = 0; i < lines.length; i++) {
+    const gap = i > 0 ? lines[i].time - lines[i - 1].time : 0
+    if (i > 0 && (gap > 4.5 || streak >= 3)) {
+      side = side === "left" ? "right" : "left"
+      streak = 0
+    }
+    sides.push(side)
+    if (lines[i].text.trim()) streak += 1
+  }
+  sidesCache.set(lines, sides)
+  return sides
+}
+
+const PRIMARY = "#c2621d"
+const INK = "#2d241f"
+const MUTED = "#f1ebe5"
+const LIST_TOP = 436
+const LIST_BOTTOM = 868
+
+/** A direct-message thread: the lyrics arrive as bubbles, the other side types in between. */
+export function drawChat(
+  ctx: CanvasRenderingContext2D,
+  { lines, time, duration, title, artist, assets }: FrameInput
+) {
+  ctx.fillStyle = "#fffaf7"
+  ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+
+  const sides = sidesFor(lines)
+  const active = activeLineIndex(lines, time)
+  const progress = lineProgressAt(lines, active, time, duration)
+  const nextText = lines[active + 1]?.text.trim() ?? ""
+  const currentEmpty = active < 0 || !lines[active]?.text.trim()
+  const typingStart = currentEmpty ? 0 : 0.6
+  const typingSide = nextText && progress >= typingStart ? sides[active + 1] : null
+  const draftRatio = typingSide === "right" ? (progress - typingStart) / (1 - typingStart) : 0
+  const draft =
+    typingSide === "right" ? nextText.slice(0, Math.ceil(nextText.length * draftRatio)) : ""
+
+  // app bar: the brand sits in the panel above the conversation
+  ctx.fillStyle = "#f7efe8"
+  ctx.fillRect(0, SAFE_TOP + 12, FRAME_WIDTH, 88)
+  ctx.fillStyle = "rgba(45,36,31,0.1)"
+  ctx.fillRect(0, SAFE_TOP + 100, FRAME_WIDTH, 2)
+  drawLogo(ctx, assets.logo, 34, SAFE_TOP + 30, 52)
+  ctx.textAlign = "left"
+  ctx.fillStyle = INK
+  ctx.font = `700 31px ${SANS}`
+  ctx.fillText("Sonetopia", 98, SAFE_TOP + 57)
+  ctx.textAlign = "right"
+  ctx.fillStyle = "#9b8d83"
+  ctx.font = `500 22px ${SANS}`
+  ctx.fillText("Messages", FRAME_WIDTH - 34, SAFE_TOP + 57)
+
+  // header
+  ctx.textAlign = "left"
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(80, 336, 28, 0, Math.PI * 2)
+  ctx.clip()
+  ctx.fillStyle = MUTED
+  ctx.fillRect(52, 308, 56, 56)
+  if (assets.cover) {
+    const { naturalWidth: w, naturalHeight: h } = assets.cover
+    const side = Math.min(w, h)
+    ctx.drawImage(assets.cover, (w - side) / 2, (h - side) / 2, side, side, 52, 308, 56, 56)
+  } else {
+    ctx.fillStyle = "#75665c"
+    ctx.font = `600 26px ${SANS}`
+    ctx.textAlign = "center"
+    ctx.fillText(artist.trim().charAt(0).toUpperCase() || "♪", 80, 337)
+    ctx.textAlign = "left"
+  }
+  ctx.restore()
+  ctx.fillStyle = "#10b981"
+  ctx.strokeStyle = "#fffaf7"
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.arc(102, 358, 8, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = INK
+  ctx.font = `600 27px ${SANS}`
+  ctx.fillText(ellipsize(ctx, artist || "Unknown artist", 520), 128, 326)
+  ctx.font = `500 21px ${SANS}`
+  ctx.fillStyle = typingSide === "left" ? PRIMARY : "#75665c"
+  ctx.fillText(typingSide === "left" ? "typing…" : "online", 128, 356)
+  ctx.fillStyle = "rgba(45,36,31,0.1)"
+  ctx.fillRect(0, 392, FRAME_WIDTH, 2)
+
+  // date chip
+  ctx.font = `500 20px ${SANS}`
+  const chip = ellipsize(ctx, `Today · ${title}`, 500)
+  const chipWidth = ctx.measureText(chip).width + 36
+  ctx.fillStyle = MUTED
+  ctx.beginPath()
+  ctx.roundRect((FRAME_WIDTH - chipWidth) / 2, 404, chipWidth, 32, 16)
+  ctx.fill()
+  ctx.fillStyle = "#75665c"
+  ctx.textAlign = "center"
+  ctx.fillText(chip, FRAME_WIDTH / 2, 421)
+
+  // bubbles, newest at the bottom; older ones slide out under the date chip
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, LIST_TOP, FRAME_WIDTH, LIST_BOTTOM - LIST_TOP + 52)
+  ctx.clip()
+  ctx.font = `500 28px ${SANS}`
+  const shown: number[] = []
+  for (let i = active; i >= 0 && i > active - 14; i--) if (lines[i].text.trim()) shown.unshift(i)
+
+  let y = LIST_BOTTOM
+  const entered = active >= 0 ? Math.min(1, (time - lines[active].time) / 0.18) : 1
+  for (let k = shown.length - 1; k >= 0; k--) {
+    const index = shown[k]
+    const side = sides[index]
+    const mine = side === "right"
+    const first = sides[shown[k - 1]] !== side
+    const last = sides[shown[k + 1]] !== side
+    const wrapped = wrapText((t) => ctx.measureText(t).width, lines[index].text.trim(), 470, 6)
+    const width = Math.max(...wrapped.map((t) => ctx.measureText(t).width)) + 44
+    const height = wrapped.length * 36 + 24
+    const x = mine ? FRAME_WIDTH - 36 - width : 36
+    const label = last ? 28 : 0
+    const top = y - label - height
+
+    ctx.globalAlpha = index === active ? 0.35 + 0.65 * entered : 1
+    const corners: [number, number, number, number] = [30, 30, 30, 30]
+    if (mine) {
+      if (!first) corners[1] = 8
+      if (!last) corners[2] = 8
+    } else {
+      if (!first) corners[0] = 8
+      if (!last) corners[3] = 8
+    }
+    ctx.fillStyle = mine ? PRIMARY : MUTED
+    ctx.beginPath()
+    ctx.roundRect(x, top, width, height, corners)
+    ctx.fill()
+    ctx.fillStyle = mine ? "#ffffff" : INK
+    ctx.textAlign = "left"
+    wrapped.forEach((t, row) => ctx.fillText(t, x + 22, top + 12 + 18 + row * 36))
+    if (last) {
+      ctx.fillStyle = "#75665c"
+      ctx.font = `500 19px ${SANS}`
+      ctx.textAlign = mine ? "right" : "left"
+      const read = mine && index !== active ? " · Read" : ""
+      ctx.fillText(`${clock(lines[index].time)}${read}`, mine ? x + width - 4 : x + 4, y - 11)
+      ctx.font = `500 28px ${SANS}`
+    }
+    ctx.globalAlpha = 1
+    y = top - (first ? 18 : 5)
+    if (y < LIST_TOP - 120) break
+  }
+  ctx.restore()
+
+  // typing bubble
+  if (typingSide === "left" || (active < 0 && !typingSide)) {
+    ctx.fillStyle = MUTED
+    ctx.beginPath()
+    ctx.roundRect(36, LIST_BOTTOM + 8, 96, 46, 24)
+    ctx.fill()
+    ctx.fillStyle = "rgba(117,102,92,0.75)"
+    for (let i = 0; i < 3; i++) {
+      const bounce = Math.max(0, Math.sin(time * 9 - i * 0.9)) * 6
+      ctx.beginPath()
+      ctx.arc(66 + i * 18, LIST_BOTTOM + 31 - bounce, 5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  // composer
+  ctx.fillStyle = "#ffffff"
+  ctx.strokeStyle = "rgba(45,36,31,0.18)"
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.roundRect(32, 940, FRAME_WIDTH - 32 - 32 - 68, 56, 28)
+  ctx.fill()
+  ctx.stroke()
+  ctx.textAlign = "left"
+  ctx.font = `500 24px ${SANS}`
+  const caret = Math.floor(time * 2) % 2 === 0 ? "|" : ""
+  ctx.fillStyle = draft ? INK : "#9b8d83"
+  const composer = draft ? `${draft}${caret}` : `Message ${artist || "…"}…`
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(32, 940, FRAME_WIDTH - 32 - 32 - 68, 56)
+  ctx.clip()
+  // a long draft scrolls so the end being typed stays visible
+  const overflow = Math.max(0, ctx.measureText(composer).width - (FRAME_WIDTH - 32 - 32 - 68 - 44))
+  ctx.fillText(composer, 54 - overflow, 969)
+  ctx.restore()
+  ctx.fillStyle = draft ? PRIMARY : MUTED
+  ctx.beginPath()
+  ctx.arc(FRAME_WIDTH - 32 - 28, 968, 28, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = draft ? "#ffffff" : "#75665c"
+  ctx.textAlign = "center"
+  ctx.font = `600 28px ${SANS}`
+  ctx.fillText("↑", FRAME_WIDTH - 32 - 28, 969)
+}

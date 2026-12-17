@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { cn } from "cn"
 import {
   ChevronsUpDown,
+  Clapperboard,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -360,21 +361,26 @@ export function AnimatedLyricsView() {
                       </DropdownMenuItem>
                     </>
                   ) : null}
-                  {syncedLines ? (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        // the export renders its own audio; the player would only talk over it
-                        if (isPlaying) toggle()
-                        // the player has no duration until the audio loads (e.g. right after a reload)
-                        const length = duration || current.duration || syncedLines[syncedLines.length - 1].time + 5
-                        setExportJob({ track: current, lines: syncedLines, position, duration: length, theme })
-                      }}
-                    >
-                      Export video… (beta)
-                    </DropdownMenuItem>
-                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
+              {syncedLines ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Export video"
+                  title="Export as video (beta)"
+                  onClick={() => {
+                    // the export renders its own audio; the player would only talk over it
+                    if (isPlaying) toggle()
+                    // the player has no duration until the audio loads (e.g. right after a reload)
+                    const length =
+                      duration || current.duration || syncedLines[syncedLines.length - 1].time + 5
+                    setExportJob({ track: current, lines: syncedLines, position, duration: length, theme })
+                  }}
+                >
+                  <Clapperboard className="size-4" />
+                </Button>
+              ) : null}
               <Button
                 variant="ghost"
                 size="icon-sm"
