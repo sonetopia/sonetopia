@@ -20,7 +20,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SeekSlider } from "@/components/player/SeekSlider"
@@ -41,19 +40,11 @@ import { loadJSON, saveJSON } from "@/lib/persist"
 import { useSmoothPosition } from "@/lib/use-smooth-position"
 import { useIdle } from "@/hooks/use-idle"
 import { toggleFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
+import { targetOwnsKey } from "@/lib/shortcuts"
 
 const THEME_STORAGE_KEY = "sonetopia:lyrics-theme"
-const ARROW_SEEK_SECONDS = 5
 const DOCK_IDLE_MS = 3000
 const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : "0:00")
-
-const SHORTCUTS = [
-  { label: "Play / Pause", keys: "Space / K" },
-  { label: "Seek ±5s", keys: "← →" },
-  { label: "Prev / Next", keys: "J / L" },
-  { label: "Switch theme", keys: "[ ]" },
-  { label: "Fullscreen", keys: "F" },
-] as const
 
 function isThemeId(value: unknown): value is AnimatedThemeId {
   return ANIMATED_THEMES.some((item) => item.id === value)
@@ -126,15 +117,9 @@ export function AnimatedLyricsView() {
     DOCK_IDLE_MS,
     stageRef
   )
-  const positionRef = useRef(position)
-
   useEffect(() => {
     saveJSON(THEME_STORAGE_KEY, theme)
   }, [theme])
-
-  useEffect(() => {
-    positionRef.current = position
-  }, [position])
 
   const saveMatch = useCallback(
     (track: Track, recordId: number) => {
@@ -167,56 +152,25 @@ export function AnimatedLyricsView() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
       if (pickerOpen || menuOpen || exportOpen) return
-      const target = event.target as HTMLElement | null
-      if (
-        target?.closest(
-          'input, textarea, select, [contenteditable="true"], [role="slider"], [role="menu"]'
-        )
-      ) {
-        return
-      }
+      // Playback keys are global (GlobalShortcuts); these only make sense on this stage.
+      if (targetOwnsKey(event, event.target as Element | null)) return
 
-      const key = event.key.toLowerCase()
-      const run = (action: () => void) => {
-        event.preventDefault()
-        action()
-      }
-      const seekBy = (delta: number) => {
-        const clamped = Math.min(duration || Infinity, Math.max(0, positionRef.current + delta))
-        // Update ref immediately so rapid arrow taps accumulate before the next timeupdate.
-        positionRef.current = clamped
-        seek(clamped)
-      }
-
-      if (event.key === " ") {
-        // On a focused button Space already clicks it.
-        if (!target?.closest("button")) run(toggle)
-      } else if (key === "k") {
-        run(toggle)
-      } else if (event.key === "ArrowLeft") {
-        run(() => seekBy(-ARROW_SEEK_SECONDS))
-      } else if (event.key === "ArrowRight") {
-        run(() => seekBy(ARROW_SEEK_SECONDS))
-      } else if (event.key === "[" || event.key === "]") {
+      if (event.key === "[" || event.key === "]") {
         const step = event.key === "[" ? -1 : 1
-        run(() =>
-          setTheme((prev) => {
-            const index = ANIMATED_THEMES.findIndex((item) => item.id === prev)
-            const nextIndex = (index + step + ANIMATED_THEMES.length) % ANIMATED_THEMES.length
-            return ANIMATED_THEMES[nextIndex].id
-          })
-        )
-      } else if (key === "j") {
-        run(previous)
-      } else if (key === "l") {
-        run(next)
-      } else if (key === "f") {
-        run(toggleFullscreen)
+        event.preventDefault()
+        setTheme((prev) => {
+          const index = ANIMATED_THEMES.findIndex((item) => item.id === prev)
+          const nextIndex = (index + step + ANIMATED_THEMES.length) % ANIMATED_THEMES.length
+          return ANIMATED_THEMES[nextIndex].id
+        })
+      } else if (event.key.toLowerCase() === "f" && !event.repeat) {
+        event.preventDefault()
+        toggleFullscreen()
       }
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [pickerOpen, menuOpen, exportOpen, toggle, previous, next, seek, duration])
+  }, [pickerOpen, menuOpen, exportOpen])
 
   if (!current) return null
 
@@ -384,10 +338,7 @@ export function AnimatedLyricsView() {
                 />
                 <DropdownMenuContent side="top" align="end" className="w-56">
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel className="flex items-center justify-between">
-                      <span>Theme</span>
-                      <DropdownMenuShortcut>[ ]</DropdownMenuShortcut>
-                    </DropdownMenuLabel>
+                    <DropdownMenuLabel>Theme</DropdownMenuLabel>
                     <DropdownMenuRadioGroup
                       value={theme}
                       onValueChange={(value) => {
@@ -422,18 +373,6 @@ export function AnimatedLyricsView() {
                       Export video… (beta)
                     </DropdownMenuItem>
                   ) : null}
-                  <DropdownMenuSeparator />
-                  <div className="space-y-1 px-1.5 py-1 text-[11px] text-muted-foreground">
-                    <p className="font-medium text-foreground/80">Shortcuts</p>
-                    {SHORTCUTS.map((item) => (
-                      <div key={item.keys} className="flex items-center justify-between gap-3">
-                        <span>{item.label}</span>
-                        <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-foreground/80">
-                          {item.keys}
-                        </kbd>
-                      </div>
-                    ))}
-                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button

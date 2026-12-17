@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react"
-import { Navigate, useLocation, useNavigate } from "react-router-dom"
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom"
 import { cn } from "cn"
 import {
   ChevronDown,
+  Keyboard,
   Pause,
   Play,
   Repeat,
@@ -21,6 +22,7 @@ import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
 import { LyricsPanel } from "@/components/player/LyricsPanel"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { useShortcutsDialog } from "@/components/shortcuts/ShortcutsDialog"
 
 const AnimatedLyricsView = lazy(() =>
   import("@/components/player/AnimatedLyricsView").then((m) => ({
@@ -30,6 +32,8 @@ const AnimatedLyricsView = lazy(() =>
 import { exitFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { AUDIO_KINDS, formatDuration } from "@/lib/library"
 import type { RepeatMode } from "@/lib/playback"
+import { isNowPlayingPanel } from "@/lib/routes"
+import { hasOpenOverlay } from "@/lib/shortcuts"
 
 const REPEAT_LABEL: Record<RepeatMode, string> = {
   off: "off",
@@ -54,7 +58,8 @@ const QUEUE_OVERSCAN = 6
 /** Full-screen player route. Audio is owned by PlayerProvider, so it keeps playing across navigation. */
 export function NowPlayingView() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { openShortcuts } = useShortcutsDialog()
   const {
     current,
     currentIndex,
@@ -84,24 +89,31 @@ export function NowPlayingView() {
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const lastTap = useRef<{ side: "back" | "forward"; at: number } | null>(null)
   const [seekFlash, setSeekFlash] = useState<{ side: "back" | "forward"; id: number } | null>(null)
-  const [panel, setPanel] = useState<"queue" | "lyrics" | "animated">("queue")
+  // The panel lives in the URL (`?panel=`), so a shortcut or a link can open it directly.
+  const panelParam = searchParams.get("panel")
+  const panel = isNowPlayingPanel(panelParam) ? panelParam : "queue"
+  const setPanel = useCallback(
+    (next: typeof panel) => setSearchParams({ panel: next }, { replace: true }),
+    [setSearchParams]
+  )
   // Fullscreen on the animated panel is about the stage alone: no header, no side panel.
   const focusMode = useIsFullscreen() && panel === "animated"
 
   // Leaving this page must not leave the browser stuck in fullscreen.
   useEffect(() => exitFullscreen, [])
 
-  // "default" means this page was the first entry in the session (reload, deep link).
+  // Index 0 means this page was the first entry in the session (reload, deep link). Changing the
+  // panel replaces the entry, so its key changes while the index stays put.
   const close = useCallback(() => {
-    if (location.key !== "default") navigate(-1)
+    if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
     else navigate("/", { replace: true })
-  }, [location.key, navigate])
+  }, [navigate])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
       // An open dialog or menu owns Escape.
-      if (document.querySelector('[role="dialog"], [role="menu"]')) return
+      if (hasOpenOverlay()) return
       // Leaving fullscreen with Escape is the browser's job, not ours.
       if (document.fullscreenElement) return
       close()
@@ -197,6 +209,9 @@ export function NowPlayingView() {
           <Badge variant="outline" className="hidden sm:inline-flex">
             {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
           </Badge>
+          <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts" onClick={openShortcuts}>
+            <Keyboard />
+          </Button>
           <Button variant="ghost" size="icon-sm" aria-label="Close full player" onClick={close}>
             <ChevronDown />
           </Button>
