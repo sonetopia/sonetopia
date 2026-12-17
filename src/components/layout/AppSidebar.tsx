@@ -7,6 +7,7 @@ import {
   Library,
   ListMusic,
   ListOrdered,
+  Megaphone,
   Plus,
 } from "lucide-react"
 import {
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/queue", label: "Queue", icon: ListOrdered },
   { to: "/upload", label: "Add audio", icon: HardDriveUpload },
   { to: "/exports", label: "Exports", icon: Clapperboard },
+  { to: "/promo-studio", label: "Promo studio", icon: Megaphone, adminOnly: true },
 ]
 
 export function AppSidebar() {
@@ -80,7 +82,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu className="space-y-1">
-              {NAV.map((item) => (
+              {NAV.filter((item) => !item.adminOnly || user?.isAdmin).map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
                     tooltip={item.label}

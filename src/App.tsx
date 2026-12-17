@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { lazy, Suspense, type ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AuthDialogProvider } from "@/components/auth/AuthDialog"
 import { InstallHelpDialog } from "@/components/install/InstallApp"
@@ -21,11 +21,17 @@ import { PlaylistDetailPage } from "@/pages/PlaylistDetailPage"
 import { QueuePage } from "@/pages/QueuePage"
 import { UploadPage } from "@/pages/UploadPage"
 import { ExportsPage } from "@/pages/ExportsPage"
+import { RequireAdmin } from "@/components/auth/RequireAdmin"
 import { ResetPasswordPage } from "@/pages/ResetPasswordPage"
 import { VerifyEmailPage } from "@/pages/VerifyEmailPage"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { LibraryProvider } from "@/lib/library"
 import { NOW_PLAYING_PATH } from "@/lib/routes"
+
+// Admin-only and heavy (canvas renderer + video encoder), so it stays out of the main bundle
+const PromoStudioPage = lazy(() =>
+  import("@/pages/PromoStudioPage").then((m) => ({ default: m.PromoStudioPage }))
+)
 
 function SessionProviders({ children }: { children: ReactNode }) {
   const { user } = useAuth()
@@ -63,6 +69,16 @@ function App() {
                       <Route path="/queue" element={<QueuePage />} />
                       <Route path="/upload" element={<UploadPage />} />
                       <Route path="/exports" element={<ExportsPage />} />
+                      <Route
+                        path="/promo-studio"
+                        element={
+                          <RequireAdmin>
+                            <Suspense fallback={null}>
+                              <PromoStudioPage />
+                            </Suspense>
+                          </RequireAdmin>
+                        }
+                      />
                     </Route>
 
                     {/* Full-screen player: no sidebar or mini bar, audio keeps playing underneath */}
