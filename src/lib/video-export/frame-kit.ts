@@ -32,6 +32,8 @@ export type FrameInput = {
   duration: number
   title: string
   artist: string
+  /** The app is in dark mode: themes that follow the app's light/dark colours use their dark set. */
+  dark: boolean
   assets: FrameAssets
 }
 

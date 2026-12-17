@@ -1154,32 +1154,114 @@ export function splitLyricSections(lines: LyricLine[]): LyricSection[] {
   })
   if (current.length > 0) groups.push(current)
 
-  const counts = new Map<string, number>()
-  for (const line of lines) {
-    const key = normalizeLyric(line.text)
-    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
+  const parts = groups.flatMap((group) => splitLongSection(group, lines))
+
+  // A line is "echoed" when a similar line is sung in a different part of the song — that is
+  // what makes a chorus: it comes back. Repeats inside one part (a "la la la" run) don't count.
+  const wordSets = lines.map(
+    (line) => new Set(normalizeLyric(line.text).split(" ").filter(Boolean))
+  )
+  const sungIn = parts.map((part) => part.filter((index) => lines[index].text.trim()))
+  const isChorus = sungIn.map((sung, partIndex) => {
+    if (sung.length < 2) return false
+    const echoed = sung.filter((index) =>
+      sungIn.some(
+        (other, otherIndex) =>
+          otherIndex !== partIndex && other.some((o) => similarWords(wordSets[index], wordSets[o]))
+      )
+    )
+    return echoed.length / sung.length >= 0.6
+  })
 
   let verse = 0
   let chorus = 0
+  let prechorus = 0
   let interlude = 0
-  return groups.map((indices, groupIndex) => {
-    const sung = indices.filter((index) => lines[index].text.trim())
+  let bridgeUsed = false
+  const numbered = (base: string, n: number) => (n === 1 ? base : `${base}${n}`)
+  return parts.map((indices, partIndex) => {
+    const sung = sungIn[partIndex]
     let name: string
     if (sung.length === 0) {
-      if (groupIndex === 0) name = "intro"
-      else if (groupIndex === groups.length - 1) name = "outro"
-      else name = ++interlude === 1 ? "interlude" : `interlude${interlude}`
+      if (partIndex === 0) name = "intro"
+      else if (partIndex === parts.length - 1) name = "outro"
+      else name = numbered("interlude", ++interlude)
+    } else if (isChorus[partIndex]) {
+      name = numbered("chorus", ++chorus)
+    } else if (
+      sung.length <= 3 &&
+      isChorus[partIndex + 1] &&
+      partIndex > 0 &&
+      sungIn[partIndex - 1].length > 0 &&
+      !isChorus[partIndex - 1]
+    ) {
+      // A short build-up right before the chorus.
+      name = numbered("prechorus", ++prechorus)
+    } else if (
+      !bridgeUsed &&
+      chorus >= 2 &&
+      (isChorus[partIndex + 1] || sungIn.slice(partIndex + 1).every((rest) => rest.length === 0))
+    ) {
+      // A one-off part late in the song, after the chorus has come back at least once.
+      bridgeUsed = true
+      name = "bridge"
     } else {
-      const repeated = sung.filter(
-        (index) => (counts.get(normalizeLyric(lines[index].text)) ?? 0) > 1
-      )
-      const isChorus = sung.length >= 2 && repeated.length / sung.length >= 0.6
-      if (isChorus) name = ++chorus === 1 ? "chorus" : `chorus${chorus}`
-      else name = `verse${++verse}`
+      name = `verse${++verse}`
     }
     return { name, indices }
   })
+}
+
+/** Two lines count as "the same" when they share most of their words. */
+function similarWords(a: Set<string>, b: Set<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false
+  let shared = 0
+  for (const word of a) if (b.has(word)) shared++
+  return shared / (a.size + b.size - shared) >= 0.7
+}
+
+/** A very long stretch of singing is cut at its biggest pause, so one "verse" doesn't swallow a song. */
+function splitLongSection(group: number[], lines: LyricLine[]): number[][] {
+  const sung = group.filter((index) => lines[index].text.trim())
+  if (sung.length <= 10) return [group]
+  let best = -1
+  let bestGap = 4 // pauses shorter than this are just breathing
+  for (let i = 3; i <= sung.length - 3; i++) {
+    const gap = lines[sung[i]].time - lines[sung[i - 1]].time
+    if (gap > bestGap) {
+      bestGap = gap
+      best = i
+    }
+  }
+  if (best === -1) return [group]
+  const cut = group.indexOf(sung[best])
+  return [
+    ...splitLongSection(group.slice(0, cut), lines),
+    ...splitLongSection(group.slice(cut), lines),
+  ]
+}
+
+/**
+ * A function can only `return` once, at its end — a `return` mid-function would make every
+ * following line unreachable. Only the last statement of a section keeps a bare `return`;
+ * earlier ones become `await ...;` or a plain expression statement, chosen from the lyric text.
+ * Guard clauses (`if (...) return;`) are untouched: they are valid anywhere.
+ */
+function demoteEarlyReturns(sectionRows: CodeRow[], lines: LyricLine[]) {
+  // Continuation rows (`&& ...`) belong to the statement above; comments are not statements.
+  const starts = sectionRows.filter((row) => row.indent === 1 && row.tokens[0]?.kind !== "comment")
+  const last = starts[starts.length - 1]
+  for (const row of starts) {
+    const [first, space] = row.tokens
+    if (row === last || first?.kind !== "control" || first.text !== "return" || space !== SP) {
+      continue
+    }
+    // Decided by the lyric itself, so the same sentence is written the same way every time.
+    const sameWayEveryTime = hashText(lines[row.lyricIndex].text.trim().toLowerCase()) % 2 === 0
+    row.tokens = sameWayEveryTime
+      ? [tok("control", "await"), ...row.tokens.slice(1)]
+      : row.tokens.slice(2)
+  }
 }
 
 /**
@@ -1220,6 +1302,7 @@ export function buildCodeDocument(
       name
     )
 
+    const sectionRows: CodeRow[] = []
     for (const index of indices) {
       const line = lines[index]
       const nextTime = lines[index + 1]?.time ?? Math.max(line.time + 4, meta.duration)
@@ -1239,15 +1322,18 @@ export function buildCodeDocument(
           continuation = false
         }
       }
-      rows.push({
+      const row: CodeRow = {
         kind: "lyric",
         lyricIndex: index,
         indent: continuation ? 2 : 1,
         section: name,
         tokens,
         pill: detectCodePill(line.text, index),
-      })
+      }
+      rows.push(row)
+      sectionRows.push(row)
     }
+    demoteEarlyReturns(sectionRows, lines)
 
     scaffold([tok("punct", "}")], 0, name)
   })

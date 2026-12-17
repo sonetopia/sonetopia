@@ -36,18 +36,45 @@ function sidesFor(lines: LyricLine[]) {
   return sides
 }
 
-const PRIMARY = "#c2621d"
-const INK = "#2d241f"
-const MUTED = "#f1ebe5"
+/** The chat theme's colours, matching the app's light and dark palettes. */
+const LIGHT = {
+  bg: "#fffaf7",
+  bar: "#f7efe8",
+  ink: "#2d241f",
+  muted: "#f1ebe5",
+  subtle: "#75665c",
+  faint: "#9b8d83",
+  line: "rgba(45,36,31,0.1)",
+  dots: "rgba(117,102,92,0.75)",
+  composer: "#ffffff",
+  composerLine: "rgba(45,36,31,0.18)",
+  primary: "#c2621d",
+  onPrimary: "#ffffff",
+}
+const DARK: typeof LIGHT = {
+  bg: "#241c17",
+  bar: "#2c231d",
+  ink: "#f5f1ea",
+  muted: "#332922",
+  subtle: "#ada397",
+  faint: "#ada397",
+  line: "rgba(255,255,255,0.12)",
+  dots: "rgba(173,163,151,0.75)",
+  composer: "#18120f",
+  composerLine: "rgba(255,255,255,0.12)",
+  primary: "#f49752",
+  onPrimary: "#26160e",
+}
 const LIST_TOP = 436
 const LIST_BOTTOM = 868
 
 /** A direct-message thread: the lyrics arrive as bubbles, the other side types in between. */
 export function drawChat(
   ctx: CanvasRenderingContext2D,
-  { lines, time, duration, title, artist, assets }: FrameInput
+  { lines, time, duration, title, artist, dark, assets }: FrameInput
 ) {
-  ctx.fillStyle = "#fffaf7"
+  const c = dark ? DARK : LIGHT
+  ctx.fillStyle = c.bg
   ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
 
   const sides = sidesFor(lines)
@@ -62,17 +89,17 @@ export function drawChat(
     typingSide === "right" ? nextText.slice(0, Math.ceil(nextText.length * draftRatio)) : ""
 
   // app bar: the brand sits in the panel above the conversation
-  ctx.fillStyle = "#f7efe8"
+  ctx.fillStyle = c.bar
   ctx.fillRect(0, SAFE_TOP + 12, FRAME_WIDTH, 88)
-  ctx.fillStyle = "rgba(45,36,31,0.1)"
+  ctx.fillStyle = c.line
   ctx.fillRect(0, SAFE_TOP + 100, FRAME_WIDTH, 2)
   drawLogo(ctx, assets.logo, 34, SAFE_TOP + 30, 52)
   ctx.textAlign = "left"
-  ctx.fillStyle = INK
+  ctx.fillStyle = c.ink
   ctx.font = `700 31px ${SANS}`
   ctx.fillText("Sonetopia", 98, SAFE_TOP + 57)
   ctx.textAlign = "right"
-  ctx.fillStyle = "#9b8d83"
+  ctx.fillStyle = c.faint
   ctx.font = `500 22px ${SANS}`
   ctx.fillText("Messages", FRAME_WIDTH - 34, SAFE_TOP + 57)
 
@@ -82,14 +109,14 @@ export function drawChat(
   ctx.beginPath()
   ctx.arc(80, 336, 28, 0, Math.PI * 2)
   ctx.clip()
-  ctx.fillStyle = MUTED
+  ctx.fillStyle = c.muted
   ctx.fillRect(52, 308, 56, 56)
   if (assets.cover) {
     const { naturalWidth: w, naturalHeight: h } = assets.cover
     const side = Math.min(w, h)
     ctx.drawImage(assets.cover, (w - side) / 2, (h - side) / 2, side, side, 52, 308, 56, 56)
   } else {
-    ctx.fillStyle = "#75665c"
+    ctx.fillStyle = c.subtle
     ctx.font = `600 26px ${SANS}`
     ctx.textAlign = "center"
     ctx.fillText(artist.trim().charAt(0).toUpperCase() || "♪", 80, 337)
@@ -97,30 +124,30 @@ export function drawChat(
   }
   ctx.restore()
   ctx.fillStyle = "#10b981"
-  ctx.strokeStyle = "#fffaf7"
+  ctx.strokeStyle = c.bg
   ctx.lineWidth = 4
   ctx.beginPath()
   ctx.arc(102, 358, 8, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = INK
+  ctx.fillStyle = c.ink
   ctx.font = `600 27px ${SANS}`
   ctx.fillText(ellipsize(ctx, artist || "Unknown artist", 520), 128, 326)
   ctx.font = `500 21px ${SANS}`
-  ctx.fillStyle = typingSide === "left" ? PRIMARY : "#75665c"
+  ctx.fillStyle = typingSide === "left" ? c.primary : c.subtle
   ctx.fillText(typingSide === "left" ? "typing…" : "online", 128, 356)
-  ctx.fillStyle = "rgba(45,36,31,0.1)"
+  ctx.fillStyle = c.line
   ctx.fillRect(0, 392, FRAME_WIDTH, 2)
 
   // date chip
   ctx.font = `500 20px ${SANS}`
   const chip = ellipsize(ctx, `Today · ${title}`, 500)
   const chipWidth = ctx.measureText(chip).width + 36
-  ctx.fillStyle = MUTED
+  ctx.fillStyle = c.muted
   ctx.beginPath()
   ctx.roundRect((FRAME_WIDTH - chipWidth) / 2, 404, chipWidth, 32, 16)
   ctx.fill()
-  ctx.fillStyle = "#75665c"
+  ctx.fillStyle = c.subtle
   ctx.textAlign = "center"
   ctx.fillText(chip, FRAME_WIDTH / 2, 421)
 
@@ -157,15 +184,15 @@ export function drawChat(
       if (!first) corners[0] = 8
       if (!last) corners[3] = 8
     }
-    ctx.fillStyle = mine ? PRIMARY : MUTED
+    ctx.fillStyle = mine ? c.primary : c.muted
     ctx.beginPath()
     ctx.roundRect(x, top, width, height, corners)
     ctx.fill()
-    ctx.fillStyle = mine ? "#ffffff" : INK
+    ctx.fillStyle = mine ? c.onPrimary : c.ink
     ctx.textAlign = "left"
     wrapped.forEach((t, row) => ctx.fillText(t, x + 22, top + 12 + 18 + row * 36))
     if (last) {
-      ctx.fillStyle = "#75665c"
+      ctx.fillStyle = c.subtle
       ctx.font = `500 19px ${SANS}`
       ctx.textAlign = mine ? "right" : "left"
       const read = mine && index !== active ? " · Read" : ""
@@ -180,11 +207,11 @@ export function drawChat(
 
   // typing bubble
   if (typingSide === "left" || (active < 0 && !typingSide)) {
-    ctx.fillStyle = MUTED
+    ctx.fillStyle = c.muted
     ctx.beginPath()
     ctx.roundRect(36, LIST_BOTTOM + 8, 96, 46, 24)
     ctx.fill()
-    ctx.fillStyle = "rgba(117,102,92,0.75)"
+    ctx.fillStyle = c.dots
     for (let i = 0; i < 3; i++) {
       const bounce = Math.max(0, Math.sin(time * 9 - i * 0.9)) * 6
       ctx.beginPath()
@@ -194,8 +221,8 @@ export function drawChat(
   }
 
   // composer
-  ctx.fillStyle = "#ffffff"
-  ctx.strokeStyle = "rgba(45,36,31,0.18)"
+  ctx.fillStyle = c.composer
+  ctx.strokeStyle = c.composerLine
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.roundRect(32, 940, FRAME_WIDTH - 32 - 32 - 68, 56, 28)
@@ -204,7 +231,7 @@ export function drawChat(
   ctx.textAlign = "left"
   ctx.font = `500 24px ${SANS}`
   const caret = Math.floor(time * 2) % 2 === 0 ? "|" : ""
-  ctx.fillStyle = draft ? INK : "#9b8d83"
+  ctx.fillStyle = draft ? c.ink : c.faint
   const composer = draft ? `${draft}${caret}` : `Message ${artist || "…"}…`
   ctx.save()
   ctx.beginPath()
@@ -214,11 +241,11 @@ export function drawChat(
   const overflow = Math.max(0, ctx.measureText(composer).width - (FRAME_WIDTH - 32 - 32 - 68 - 44))
   ctx.fillText(composer, 54 - overflow, 969)
   ctx.restore()
-  ctx.fillStyle = draft ? PRIMARY : MUTED
+  ctx.fillStyle = draft ? c.primary : c.muted
   ctx.beginPath()
   ctx.arc(FRAME_WIDTH - 32 - 28, 968, 28, 0, Math.PI * 2)
   ctx.fill()
-  ctx.fillStyle = draft ? "#ffffff" : "#75665c"
+  ctx.fillStyle = draft ? c.onPrimary : c.subtle
   ctx.textAlign = "center"
   ctx.font = `600 28px ${SANS}`
   ctx.fillText("↑", FRAME_WIDTH - 32 - 28, 969)

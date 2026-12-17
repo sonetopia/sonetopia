@@ -394,9 +394,13 @@ function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
             <span className="size-3 rounded-full bg-[#febc2e]" />
             <span className="size-3 rounded-full bg-[#28c840]" />
           </div>
-          <span className="absolute inset-x-24 flex items-center justify-center gap-1.5 truncate">
+          <span className="absolute inset-x-24 flex items-center justify-center gap-1.5">
             <SonetopiaMark className="size-3.5 shrink-0 text-[#f7824c]" />
-            <span className="truncate">{filename} — Sonetopia</span>
+            {/* The brand stays whole; only a very long song title is cut short. */}
+            <span className="flex min-w-0">
+              <span className="truncate">{filename}</span>
+              <span className="shrink-0 whitespace-pre"> — Sonetopia</span>
+            </span>
           </span>
         </div>
 
@@ -752,10 +756,10 @@ function ChatTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
 
   const visible = useMemo(() => {
     if (activeIndex < 0) return []
-    const start = Math.max(0, activeIndex - 30)
+    // The whole conversation so far stays scrollable, like the code theme keeps its whole file.
     return lines
-      .slice(start, activeIndex + 1)
-      .map((line, offset) => ({ line, index: start + offset, side: sides[start + offset] }))
+      .slice(0, activeIndex + 1)
+      .map((line, index) => ({ line, index, side: sides[index] }))
       .filter(({ line }) => Boolean(line.text.trim()))
   }, [lines, activeIndex, sides])
 
@@ -810,62 +814,64 @@ function ChatTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
           </div>
         </div>
 
-        <div
-          ref={listRef}
-          className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4"
-        >
-          <div className="mb-2 flex justify-center">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* The date chip floats over the messages, so a bubble may slide under it like in a real chat. */}
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
             <span className="max-w-full truncate rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground">
               Today · {track.title}
             </span>
           </div>
-
-          {visible.map(({ line, index, side }, i) => {
-            const isFirst = visible[i - 1]?.side !== side
-            const isLast = visible[i + 1]?.side !== side
-            const mine = side === "right"
-            return (
-              <div
-                key={`${line.time}-${index}`}
-                className={cn(
-                  "flex flex-col",
-                  mine ? "items-end" : "items-start",
-                  isFirst ? "mt-3" : "mt-0.5"
-                )}
-              >
+          <div
+            ref={listRef}
+            className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-12 pb-4"
+          >
+            {visible.map(({ line, index, side }, i) => {
+              const isFirst = visible[i - 1]?.side !== side
+              const isLast = visible[i + 1]?.side !== side
+              const mine = side === "right"
+              return (
                 <div
+                  key={`${line.time}-${index}`}
                   className={cn(
-                    "lyrics-bubble-enter max-w-[80%] rounded-[1.1rem] px-3.5 py-2 text-left text-sm leading-snug sm:text-[0.95rem]",
-                    mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
-                    // Grouped bubbles tuck their inner corners together.
-                    mine && !isFirst && "rounded-tr-md",
-                    mine && !isLast && "rounded-br-md",
-                    !mine && !isFirst && "rounded-tl-md",
-                    !mine && !isLast && "rounded-bl-md"
+                    "flex flex-col",
+                    mine ? "items-end" : "items-start",
+                    isFirst ? "mt-3" : "mt-0.5"
                   )}
                 >
-                  {line.text}
+                  <div
+                    className={cn(
+                      "lyrics-bubble-enter max-w-[80%] rounded-[1.1rem] px-3.5 py-2 text-left text-sm leading-snug sm:text-[0.95rem]",
+                      mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
+                      // Grouped bubbles tuck their inner corners together.
+                      mine && !isFirst && "rounded-tr-md",
+                      mine && !isLast && "rounded-br-md",
+                      !mine && !isFirst && "rounded-tl-md",
+                      !mine && !isLast && "rounded-bl-md"
+                    )}
+                  >
+                    {line.text}
+                  </div>
+                  {isLast ? (
+                    <span className="mt-1 px-1 text-[10px] tabular-nums text-muted-foreground">
+                      {formatDuration(line.time)}
+                      {mine && index !== activeIndex ? " · Read" : ""}
+                    </span>
+                  ) : null}
                 </div>
-                {isLast ? (
-                  <span className="mt-1 px-1 text-[10px] tabular-nums text-muted-foreground">
-                    {formatDuration(line.time)}
-                    {mine && index !== activeIndex ? " · Read" : ""}
-                  </span>
-                ) : null}
-              </div>
-            )
-          })}
+              )
+            })}
 
-          {/* The slot keeps its height whether or not the indicator shows. If it came and went,
-              the list would change height twice per line and the auto-scroll would jump. */}
-          <div className="mt-3 flex h-9 shrink-0 items-start">
-            {typingSide === "left" || (activeIndex < 0 && !typingSide) ? (
-              <div className="lyrics-bubble-enter inline-flex h-9 items-center gap-1 rounded-[1.1rem] bg-muted px-4">
-                <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:0ms]" />
-                <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:150ms]" />
-                <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:300ms]" />
-              </div>
-            ) : null}
+            {/* The slot keeps its height whether or not the indicator shows. If it came and went,
+                the list would change height twice per line and the auto-scroll would jump. */}
+            <div className="mt-3 flex h-9 shrink-0 items-start">
+              {typingSide === "left" || (activeIndex < 0 && !typingSide) ? (
+                <div className="lyrics-bubble-enter inline-flex h-9 items-center gap-1 rounded-[1.1rem] bg-muted px-4">
+                  <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:0ms]" />
+                  <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:150ms]" />
+                  <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:300ms]" />
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
 

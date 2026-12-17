@@ -91,12 +91,15 @@ export function drawCode(
   const filename = toCodeFilename(title)
   ctx.font = `500 19px ${MONO}`
   ctx.fillStyle = "#565f89"
-  const heading = ellipsize(ctx, `${filename} — Sonetopia`, width - 260)
-  const headingWidth = ctx.measureText(heading).width
+  // The brand always stays whole; only a very long song title gives way, with an ellipsis.
+  const brand = " — Sonetopia"
+  const brandWidth = ctx.measureText(brand).width
+  const name = ellipsize(ctx, filename, width - 260 - brandWidth)
+  const headingWidth = ctx.measureText(name).width + brandWidth
   const headingX = x + (width - (28 + 10 + headingWidth)) / 2
   drawLogo(ctx, assets.logo, headingX, y + 9, 28)
   ctx.textAlign = "left"
-  ctx.fillText(heading, headingX + 38, y + 24)
+  ctx.fillText(name + brand, headingX + 38, y + 24)
   ctx.fillStyle = "#1a1b26"
   ctx.fillRect(x, y + barHeight, 330, tabHeight)
   ctx.fillStyle = "#7aa2f7"
@@ -107,6 +110,8 @@ export function drawCode(
   ctx.fill()
   ctx.fillStyle = "#000000"
   ctx.font = `700 14px ${MONO}`
+  // Centred on the badge; left-aligned text sat against its right edge.
+  ctx.textAlign = "center"
   ctx.fillText("JS", x + 33, y + barHeight + 23)
   ctx.textAlign = "left"
   ctx.fillStyle = "#c0caf5"

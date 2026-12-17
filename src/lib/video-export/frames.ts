@@ -141,11 +141,20 @@ function drawWinningSon(ctx: CanvasRenderingContext2D, { lines, time, assets }: 
   ctx.restore()
 }
 
-function drawVinyl(ctx: CanvasRenderingContext2D, { lines, time, artist, assets }: FrameInput) {
+function drawVinyl(
+  ctx: CanvasRenderingContext2D,
+  { lines, time, artist, dark, assets }: FrameInput
+) {
+  // Follows the app's light/dark colours.
+  const bg = dark ? "#18120f" : "#fffaf7"
+  const primary = dark ? "#f49752" : "#c2621d"
+  const subtle = dark ? "#ada397" : "#75665c"
+  const inkA = (alpha: number) =>
+    dark ? `rgba(245,241,234,${alpha})` : `rgba(45,36,31,${alpha})`
   const cx = FRAME_WIDTH / 2
   // below the brand card; the sleeve text then ends above the bottom safe line
   const cy = 470
-  ctx.fillStyle = "#fffaf7"
+  ctx.fillStyle = bg
   ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
 
   ctx.save()
@@ -190,7 +199,7 @@ function drawVinyl(ctx: CanvasRenderingContext2D, { lines, time, artist, assets 
     )
   }
   if (cover) {
-    ctx.fillStyle = "#fffaf7"
+    ctx.fillStyle = bg
     ctx.beginPath()
     ctx.arc(0, 0, 10, 0, Math.PI * 2)
     ctx.fill()
@@ -217,29 +226,29 @@ function drawVinyl(ctx: CanvasRenderingContext2D, { lines, time, artist, assets 
   let lineX = (FRAME_WIDTH - total) / 2
   drawLogo(ctx, assets.logo, lineX, 705 - 14, 28)
   ctx.textAlign = "left"
-  ctx.fillStyle = "#c2621d"
+  ctx.fillStyle = primary
   ctx.fillText(brand, (lineX += 38), 705)
   if (artist) {
     lineX += brandWidth + 12
-    ctx.fillStyle = "rgba(45,36,31,0.25)"
+    ctx.fillStyle = inkA(0.25)
     ctx.fillRect(lineX, 704, 24, 2)
-    ctx.fillStyle = "#75665c"
+    ctx.fillStyle = subtle
     ctx.fillText(artistText, lineX + 36, 705)
   }
   ctx.restore()
 
-  ctx.fillStyle = "rgba(45,36,31,0.35)"
+  ctx.fillStyle = inkA(0.35)
   ctx.font = `500 30px ${SANS}`
   ctx.fillText(ellipsize(ctx, textAt(active - 1), 620), cx, 752)
 
   const rise = active >= 0 ? Math.min(1, Math.max(0, (time - lines[active].time) / 0.25)) : 1
   ctx.globalAlpha = 0.3 + 0.7 * rise
-  ctx.fillStyle = "#2d241f"
+  ctx.fillStyle = inkA(1)
   ctx.font = `600 50px ${SANS}`
   drawLines(ctx, wrapText(measure, textAt(active) || "♪", 620, 3), 880 + 14 * (1 - rise), 60)
   ctx.globalAlpha = 1
 
-  ctx.fillStyle = "rgba(45,36,31,0.3)"
+  ctx.fillStyle = inkA(0.3)
   ctx.font = `500 30px ${SANS}`
   ctx.fillText(ellipsize(ctx, textAt(active + 1), 620), cx, 985)
 }

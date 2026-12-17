@@ -140,4 +140,66 @@ describe("animated-lyrics helpers", () => {
       tone: "rose",
     })
   })
+
+  it("never leaves unreachable code: only a section's last statement may `return`", () => {
+    const lines = Array.from({ length: 40 }, (_, i) => ({
+      time: i * 3,
+      text: ["Do you remember?", "Can it be one night", "Give me reasons", "I miss you?"][i % 4] + ` ${i}`,
+    }))
+    const rows = buildCodeDocument(lines, { title: "Song", artist: "Band", duration: 150 })
+    const bySection = new Map<string, string[]>()
+    for (const row of rows) {
+      if (row.kind !== "lyric" || row.indent !== 1) continue
+      const list = bySection.get(row.section ?? "") ?? []
+      list.push(render(row.tokens))
+      bySection.set(row.section ?? "", list)
+    }
+    for (const statements of bySection.values()) {
+      const early = statements.slice(0, -1).filter((s) => /^return\b/.test(s))
+      expect(early).toEqual([])
+    }
+  })
+
+  it("names the parts of a song from how they repeat, not just from pauses", () => {
+    const chorus = ["hold me close", "never let go"]
+    const at = (time: number, texts: string[]) =>
+      texts.map((text, i) => ({ time: time + i * 3, text }))
+    // Every part is separated by an instrumental gap, like a real synced lyric file.
+    const gap = (time: number) => ({ time, text: "" })
+    const lines = [
+      ...at(0, ["first verse one", "first verse two", "first verse three"]),
+      gap(10),
+      ...at(12, ["so close now", "almost there"]), // short build-up
+      gap(18),
+      ...at(20, chorus),
+      gap(27),
+      ...at(30, ["second verse one", "second verse two", "second verse three"]),
+      gap(40),
+      ...at(42, chorus),
+      gap(49),
+      ...at(52, ["something new here", "a different tune"]), // one-off, late
+      gap(58),
+      ...at(60, chorus),
+    ]
+    const names = splitLyricSections(lines).map((s) => s.name)
+    expect(names).toEqual(["verse1", "prechorus", "chorus", "verse2", "chorus2", "bridge", "chorus3"])
+  })
+
+  it("does not call a part a chorus just because it repeats itself", () => {
+    const lines = [
+      { time: 0, text: "run run run" },
+      { time: 3, text: "run run run" },
+      { time: 6, text: "run run run" },
+      { time: 9, text: "somewhere else" },
+    ]
+    expect(splitLyricSections(lines).map((s) => s.name)).toEqual(["verse1"])
+  })
+
+  it("cuts a very long stretch of singing at its biggest pause", () => {
+    const lines = Array.from({ length: 14 }, (_, i) => ({
+      time: i * 3 + (i >= 7 ? 6 : 0),
+      text: `line number ${i} unique`,
+    }))
+    expect(splitLyricSections(lines).map((s) => s.name)).toEqual(["verse1", "verse2"])
+  })
 })

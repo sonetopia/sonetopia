@@ -132,6 +132,8 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
   const audioRef = useRef<AudioBuffer | null>(null)
   const coverUrl = useCoverUrl(track)
   const [initial] = useState(() => restore(job))
+  // Fixed when the dialog opens, so one video never flips colours halfway through.
+  const [dark] = useState(() => document.documentElement.classList.contains("dark"))
   // the video uses whichever theme is playing; change it in the player to export another
   const theme: ExportThemeId = ANIMATED_THEMES.find((item) => item.id === job.theme)?.id ?? "winning-son"
   const [range, setRange] = useState<ClipRange>(initial.range)
@@ -173,6 +175,7 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
       duration,
       title: track.title,
       artist: track.artist,
+      dark,
       assets,
     })
   }
