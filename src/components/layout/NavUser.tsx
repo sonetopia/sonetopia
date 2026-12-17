@@ -1,4 +1,4 @@
-import { BadgeCheckIcon, Heart, Info, LogIn, LogOut, Moon, Sun } from "lucide-react"
+import { BadgeCheckIcon, Heart, Info, Keyboard, LogIn, LogOut, Moon, Sun } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuthDialog } from "@/components/auth/AuthDialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth"
+import { useShortcutsDialog } from "@/components/shortcuts/ShortcutsDialog"
 import { useSupport } from "@/components/support/SupportDialog"
 
 export function NavUser() {
@@ -22,6 +23,7 @@ export function NavUser() {
   const { openAuth } = useAuthDialog()
   const navigate = useNavigate()
   const { openSupport } = useSupport()
+  const { openShortcuts } = useShortcutsDialog()
 
   const name = user?.name || user?.username || "Account"
   const email = user?.email ?? ""
@@ -87,6 +89,10 @@ export function NavUser() {
               <Info />
               About Sonetopia
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={openShortcuts}>
+              <Keyboard />
+              Keyboard shortcuts
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openSupport("general")}>
               <Heart />
               Support this project
@@ -101,6 +107,10 @@ export function NavUser() {
             <DropdownMenuItem onClick={() => navigate("/about")}>
               <Info />
               About Sonetopia
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={openShortcuts}>
+              <Keyboard />
+              Keyboard shortcuts
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openSupport("general")}>
               <Heart />

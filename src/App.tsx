@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AuthDialogProvider } from "@/components/auth/AuthDialog"
 import { InstallHelpDialog } from "@/components/install/InstallApp"
+import { GlobalShortcuts } from "@/components/shortcuts/GlobalShortcuts"
+import { ShortcutsDialogProvider } from "@/components/shortcuts/ShortcutsDialog"
 import { SupportDialogProvider } from "@/components/support/SupportDialog"
 import { AppShell } from "@/components/layout/AppShell"
 import { PublicShell } from "@/components/layout/PublicShell"
@@ -35,10 +37,12 @@ function App() {
       <AuthProvider>
         <AuthDialogProvider>
           <SupportDialogProvider>
+          <ShortcutsDialogProvider>
           <SessionProviders>
             <PlayerProvider>
               <TooltipProvider>
                 <BrowserRouter>
+                  <GlobalShortcuts />
                   <Routes>
                     <Route element={<PublicShell />}>
                       <Route path="/about" element={<LandingPage />} />
@@ -69,6 +73,7 @@ function App() {
             </PlayerProvider>
           </SessionProviders>
             <InstallHelpDialog />
+          </ShortcutsDialogProvider>
           </SupportDialogProvider>
         </AuthDialogProvider>
       </AuthProvider>
