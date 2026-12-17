@@ -1035,10 +1035,10 @@ function VinylTheme({ lines, activeIndex, track, isPlaying }: AnimatedThemeProps
             className="mb-5 flex items-center justify-center gap-3 text-[10px] tracking-[0.18em] text-muted-foreground uppercase sm:justify-start"
             style={{ fontFamily: MONO_FONT }}
           >
-            <span className="text-primary">Side A</span>
-            <span className="h-px w-6 bg-border" />
-            <span className="truncate">{track.artist}</span>
-            <span className="ml-auto hidden tabular-nums sm:inline">
+            <span className="shrink-0 whitespace-nowrap text-primary">Side A</span>
+            <span className="h-px w-6 shrink-0 bg-border" />
+            <span className="min-w-0 truncate">{track.artist}</span>
+            <span className="ml-auto hidden shrink-0 whitespace-nowrap tabular-nums sm:inline">
               {pad(Math.max(0, activeIndex) + 1)} / {pad(lines.length)}
             </span>
           </div>

@@ -19,7 +19,7 @@ type TrackListProps = {
 }
 
 /** Artist / album text: a search shortcut when the list is searchable. */
-function MetaValue({ value, onSearch }: { value: string; onSearch?: (value: string) => void }) {
+export function MetaValue({ value, onSearch }: { value: string; onSearch?: (value: string) => void }) {
   if (!onSearch) return <span className="min-w-0 truncate">{value}</span>
   return (
     <button

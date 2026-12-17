@@ -1,7 +1,9 @@
 import type { ReactNode } from "react"
+import { useNavigate } from "react-router-dom"
 import { cn } from "cn"
 import { CoverPlayButton, EmptyState } from "@/components/shared"
 import { TrackActions } from "@/components/track/TrackActions"
+import { MetaValue } from "@/components/track/TrackList"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { useLibrary, type Track } from "@/lib/library"
 import { withLibraryTail } from "@/lib/playback"
@@ -13,7 +15,7 @@ type QuickPicksListProps = {
   emptyDescription?: string
 }
 
-/** Compact pick tiles: play button, cover, title + artist, and the track menu. */
+/** Compact pick tiles: playable cover and title, an artist that opens a library search, and the track menu. */
 export function QuickPicksList({
   tracks,
   emptyAction,
@@ -22,6 +24,7 @@ export function QuickPicksList({
 }: QuickPicksListProps) {
   const { current, isPlaying, toggle, playTracks } = usePlayer()
   const { tracks: library } = useLibrary()
+  const navigate = useNavigate()
 
   if (tracks.length === 0) {
     return (
@@ -37,6 +40,7 @@ export function QuickPicksList({
     <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
       {tracks.map((track, index) => {
         const active = current?.id === track.id
+        const play = () => (active ? toggle() : playTracks(withLibraryTail(tracks, library), index))
         return (
           <div
             key={track.id}
@@ -48,16 +52,30 @@ export function QuickPicksList({
             <CoverPlayButton
               track={track}
               playing={active && isPlaying}
-              onToggle={() => (active ? toggle() : playTracks(withLibraryTail(tracks, library), index))}
+              onToggle={play}
             />
             <div className="min-w-0 flex-1">
-              <p
-                className={cn("truncate text-sm font-medium", active && "text-primary")}
-                title={track.title}
+              <button
+                type="button"
+                onClick={play}
+                title={active && isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                className={cn(
+                  "block w-full min-w-0 cursor-pointer truncate text-left text-sm font-medium hover:underline focus-visible:underline",
+                  active && "text-primary"
+                )}
               >
                 {track.title}
+              </button>
+              <p className="flex min-w-0 text-xs text-muted-foreground">
+                {track.artist ? (
+                  <MetaValue
+                    value={track.artist}
+                    onSearch={(value) => navigate(`/library?q=${encodeURIComponent(value)}`)}
+                  />
+                ) : (
+                  <span className="min-w-0 truncate">Unknown artist</span>
+                )}
               </p>
-              <p className="truncate text-xs text-muted-foreground">{track.artist}</p>
             </div>
             <TrackActions track={track} />
           </div>

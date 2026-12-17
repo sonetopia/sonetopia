@@ -26,7 +26,8 @@ export function LibraryPage() {
   const { playTracks } = usePlayer()
   const [searchParams, setSearchParams] = useSearchParams()
   const focusedId = searchParams.get("audio")
-  const [query, setQuery] = useState("")
+  // `?q=` lets other pages (e.g. an artist on the dashboard) open the library already searching
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "")
   const [kind, setKind] = useState<KindFilter>("all")
   const [sort, setSort] = useState<SortKey>("recent")
   const [page, setPage] = useState(1)
