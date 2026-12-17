@@ -65,8 +65,15 @@ const DARK: typeof LIGHT = {
   primary: "#f49752",
   onPrimary: "#26160e",
 }
-const LIST_TOP = 436
+/** The message list starts right under the header divider, like the live view. */
+const LIST_TOP = 394
 const LIST_BOTTOM = 868
+
+/** `#rrggbb` at a given alpha, so gradients fade without a grey fringe. */
+function withAlpha(hex: string, alpha: number) {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
 
 /** A direct-message thread: the lyrics arrive as bubbles, the other side types in between. */
 export function drawChat(
@@ -139,19 +146,7 @@ export function drawChat(
   ctx.fillStyle = c.line
   ctx.fillRect(0, 392, FRAME_WIDTH, 2)
 
-  // date chip
-  ctx.font = `500 20px ${SANS}`
-  const chip = ellipsize(ctx, `Today · ${title}`, 500)
-  const chipWidth = ctx.measureText(chip).width + 36
-  ctx.fillStyle = c.muted
-  ctx.beginPath()
-  ctx.roundRect((FRAME_WIDTH - chipWidth) / 2, 404, chipWidth, 32, 16)
-  ctx.fill()
-  ctx.fillStyle = c.subtle
-  ctx.textAlign = "center"
-  ctx.fillText(chip, FRAME_WIDTH / 2, 421)
-
-  // bubbles, newest at the bottom; older ones slide out under the date chip
+  // bubbles, newest at the bottom; older ones scroll up beneath the floating date label
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, LIST_TOP, FRAME_WIDTH, LIST_BOTTOM - LIST_TOP + 52)
@@ -204,6 +199,20 @@ export function drawChat(
     if (y < LIST_TOP - 120) break
   }
   ctx.restore()
+
+  // Older bubbles fade out under the date label (same mask as the live view)
+  const fade = ctx.createLinearGradient(0, LIST_TOP + 22, 0, LIST_TOP + 86)
+  fade.addColorStop(0, withAlpha(c.bg, 1))
+  fade.addColorStop(1, withAlpha(c.bg, 0))
+  ctx.fillStyle = fade
+  ctx.fillRect(0, LIST_TOP, FRAME_WIDTH, 86)
+
+  // date label: floats with no background, over the messages
+  ctx.font = `500 20px ${SANS}`
+  const chip = ellipsize(ctx, `Today · ${title}`, 500)
+  ctx.fillStyle = c.subtle
+  ctx.textAlign = "center"
+  ctx.fillText(chip, FRAME_WIDTH / 2, 421)
 
   // typing bubble
   if (typingSide === "left" || (active < 0 && !typingSide)) {

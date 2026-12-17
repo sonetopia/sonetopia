@@ -817,15 +817,15 @@ function ChatTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {/* The date chip floats over the messages, so a bubble may slide under it like in a real chat. */}
+          {/* The date label floats over the messages with no background; bubbles fade out beneath it. */}
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
-            <span className="max-w-full truncate rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground">
+            <span className="max-w-full truncate px-3 py-1 text-[11px] text-muted-foreground">
               Today · {track.title}
             </span>
           </div>
           <div
             ref={listRef}
-            className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-12 pb-4"
+            className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-12 pb-4 [mask-image:linear-gradient(to_bottom,transparent_0.75rem,black_3rem)]"
           >
             {visible.map(({ line, index, side }, i) => {
               const isFirst = visible[i - 1]?.side !== side
