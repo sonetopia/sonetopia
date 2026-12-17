@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { cn } from "cn"
 import { AudioLines, Pause, Play, type LucideIcon } from "lucide-react"
@@ -29,9 +29,38 @@ export function Brand({
   )
 }
 
+/**
+ * The Sonetopia mark in the current text colour. It masks the SVG that is already shipped as the
+ * favicon, so it adds no bytes to the bundle and the browser caches it once.
+ */
+export function SonetopiaMark({
+  className,
+  style,
+}: {
+  className?: string
+  style?: CSSProperties
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn("inline-block size-4 bg-current", className)}
+      style={{
+        maskImage: "url(/favicon.svg)",
+        maskPosition: "center",
+        maskRepeat: "no-repeat",
+        maskSize: "contain",
+        WebkitMaskImage: "url(/favicon.svg)",
+        WebkitMaskPosition: "center",
+        WebkitMaskRepeat: "no-repeat",
+        WebkitMaskSize: "contain",
+        ...style,
+      }}
+    />
+  )
+}
+
 export function AudioCover({ track, className }: { track: Track; className?: string }) {
   const meta = AUDIO_KINDS[track.kind]
-  const Icon = meta.icon
   const coverUrl = useCoverUrl(track)
 
   if (coverUrl) {
@@ -53,7 +82,7 @@ export function AudioCover({ track, className }: { track: Track; className?: str
         className
       )}
     >
-      <Icon className="size-4" />
+      <SonetopiaMark className="size-[55%]" />
     </div>
   )
 }
