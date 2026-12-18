@@ -27,7 +27,8 @@ export function PublicShell() {
             >
               {dark ? <Sun /> : <Moon />}
             </Button>
-            <InstallButton />
+            {/* no avatar here: it sits beside "Go to app", so it shares that button's shape */}
+            <InstallButton shape="default" />
             <Button render={<Link to="/" />}>Go to app <ArrowRight /></Button>
           </div>
         </div>

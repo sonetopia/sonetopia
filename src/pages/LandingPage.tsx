@@ -3,19 +3,19 @@ import { useEffect, useRef, useState } from "react"
 import {
   ArrowRight,
   AudioLines,
-  CircleCheck,
   HardDrive,
   HardDriveUpload,
+  Clapperboard,
   Headphones,
   Heart,
   ListMusic,
+  MicVocal,
   Pause,
   Play,
   ShieldCheck,
   SkipForward,
   Shuffle,
   Smartphone,
-  X,
   type LucideIcon,
 } from "lucide-react"
 import { GithubMark } from "@/components/shared/GithubMark"
@@ -51,6 +51,16 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
     body: "Organize tracks into playlists, line up a real queue, shuffle a playlist, or repeat a single track for a focus session.",
   },
   {
+    icon: MicVocal,
+    title: "Lyrics that move with the song",
+    body: "Timed lyrics come from LRCLIB, a community-run lyrics database, or from a file you upload. Follow along in six animated styles, from a code editor to a chat log.",
+  },
+  {
+    icon: Clapperboard,
+    title: "Turn a lyric into a video",
+    body: "Pick the lines you like and export a vertical clip of up to a minute, in 1080p, 720p or 480p. It is made and kept on your own device, so nothing is uploaded. Still experimental.",
+  },
+  {
     icon: ShieldCheck,
     title: "Private by design",
     body: "There is no explore feed and no one else's uploads. Your library is yours alone — nothing is public and nothing is recommended.",
@@ -60,7 +70,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
 const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: HardDriveUpload,
-    title: "1. Upload your audio",
+    title: "1. Add your audio",
     body: "Drop files from your device and tag them by type: music, podcast, audiobook, or ambience.",
   },
   {
@@ -73,18 +83,6 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
     title: "3. Listen anywhere",
     body: "Play from any device with a browser, keep it running in the background, and pick up where you left off.",
   },
-]
-
-const IS_LIST = [
-  "A private library for audio you already own",
-  "An alternative player for devices without one",
-  "A way to stop hoarding offline copies of files",
-]
-
-const IS_NOT_LIST = [
-  "A streaming catalog of other people's work",
-  "An explore feed, chart, or recommendation engine",
-  "A social network for sharing someone else's music",
 ]
 
 type SoundEffect = {
@@ -101,7 +99,7 @@ export function LandingPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const primaryButton = (
     <Button size="lg" render={<Link to="/" />}>
-      Go the app
+      Go to app
       <ArrowRight />
     </Button>
   )
@@ -173,7 +171,7 @@ export function LandingPage() {
             Keep listening. Keep your space.
           </h1>
           <p className="max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
-            Sonetopia is a quiet home for the audio you already own. Upload once, then listen from
+            Sonetopia is a quiet home for the audio you already own. Add once, then listen from
             any browser without filling your phone with copies.
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -237,7 +235,7 @@ export function LandingPage() {
       </section>
 
       <section className="grid gap-12 border-b py-20 lg:grid-cols-[0.7fr_1.3fr]">
-        <div className="space-y-3">
+        <div className="space-y-3 self-start lg:sticky lg:top-20">
           <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">Why Sonetopia</p>
           <h2 className="font-heading max-w-xs text-3xl font-semibold leading-tight tracking-[-0.03em]">
             Made for listening, not scrolling.
@@ -245,7 +243,7 @@ export function LandingPage() {
         </div>
         <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
           {FEATURES.map((feature) => (
-            <div key={feature.title} className="space-y-3 border-t pt-4">
+            <div key={feature.title} className="space-y-3 border-t pt-4 lg:first:border-0 lg:first:pt-0 lg:nth-[2]:border-0 lg:nth-[2]:pt-0">
               <div className="flex items-center gap-3">
                 <feature.icon className="size-5 text-primary" />
                 <h3 className="font-medium">{feature.title}</h3>
@@ -266,7 +264,7 @@ export function LandingPage() {
         </div>
         <div className="grid gap-8 sm:grid-cols-3">
           {STEPS.map((step) => (
-            <div key={step.title} className="space-y-4 border-t pt-8">
+            <div key={step.title} className="space-y-4 pt-8">
               <div className="flex items-center justify-between">
                 <step.icon className="size-5 text-primary" />
                 <span className="font-mono text-xs text-muted-foreground">0{STEPS.indexOf(step) + 1}</span>
@@ -275,31 +273,6 @@ export function LandingPage() {
               <p className="text-sm leading-6 text-muted-foreground">{step.body}</p>
             </div>
           ))}
-        </div>
-      </section>
-
-      <section className="grid gap-10 py-20 lg:grid-cols-2">
-        <div className="space-y-4">
-          <h2 className="font-heading text-2xl font-semibold tracking-[-0.02em]">Yours, by design.</h2>
-          <ul className="space-y-3">
-            {IS_LIST.map((item) => (
-              <li key={item} className="flex items-start gap-3 text-sm">
-                <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="space-y-4 lg:border-l lg:pl-10">
-          <h2 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-muted-foreground">Nothing else.</h2>
-          <ul className="space-y-3">
-            {IS_NOT_LIST.map((item) => (
-              <li key={item} className="flex items-start gap-3 text-sm text-muted-foreground">
-                <X className="mt-0.5 size-4 shrink-0" />
-                {item}
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
 
@@ -326,14 +299,6 @@ export function LandingPage() {
             </Button>
           </div>
         </div>
-      </section>
-
-      <section className="flex flex-col gap-6 items-center border-t pt-12 sm:flex-row sm:justify-between">
-        <div className="space-y-2">
-          <h2 className="font-heading text-3xl font-semibold tracking-[-0.03em]">Bring your sound with you.</h2>
-          <p className="max-w-lg text-sm leading-6 text-muted-foreground">A private library, and more room on your device.</p>
-        </div>
-        {primaryButton}
       </section>
     </div>
   )
