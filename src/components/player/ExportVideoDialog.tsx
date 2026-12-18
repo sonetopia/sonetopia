@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { Download, LoaderCircle, Pause, Play, Share2 } from "lucide-react"
+import {
+  ArrowRight,
+  Download,
+  LoaderCircle,
+  Pause,
+  Play,
+  Share2,
+  TriangleAlert,
+} from "lucide-react"
+import { cn } from "cn"
 import { getAudio, mediaUrl } from "@/api/audio"
 import winningSonArt from "@/assets/winning-son.jpg"
+import { ExportLyricList } from "@/components/player/ExportLyricList"
 import { Button } from "@/components/ui/button"
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxTrigger,
-} from "@/components/ui/combobox"
+import { ConfirmDialog } from "@/components/ui/confirmation-dialog"
 import {
   Dialog,
   DialogContent,
@@ -26,7 +29,6 @@ import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
 import { useCoverUrl } from "@/lib/covers"
 import { formatDuration, type Track } from "@/lib/library"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
-import { clock } from "@/lib/video-export/frame-kit"
 import {
   FRAME_HEIGHT,
   FRAME_WIDTH,
@@ -37,7 +39,7 @@ import {
   type FrameAssets,
   type ResolutionId,
 } from "@/lib/video-export/frames"
-import { lineAtEnd, lineAtStart, lineEnd } from "@/lib/video-export/lyric-range"
+import { longEnough, rangeOf, tapLine, type Selection } from "@/lib/video-export/lyric-range"
 import {
   MAX_CLIP_SECONDS,
   MIN_CLIP_SECONDS,
@@ -48,8 +50,16 @@ import { pickMimeType, recordClip } from "@/lib/video-export/record"
 import { saveExport } from "@/lib/video-export/store"
 
 const DEFAULT_CLIP_SECONDS = 30
-/** The preview is as tall as the controls beside it, so a desktop screen never needs to scroll. */
-const PREVIEW_SIZE = "h-[34svh] md:h-[min(66svh,640px)]"
+/** On a desktop the two sides are as tall as each other, so the screen never needs to scroll. */
+const DESKTOP_HEIGHT = "md:h-[min(66svh,640px)]"
+/** The preview is 9:16, so its width follows from the height above. */
+const DESKTOP_PREVIEW_WIDTH = "md:w-[min(37.125svh,360px)]"
+
+const TABS = [
+  { value: "options", label: "Options" },
+  { value: "export", label: "Export" },
+] as const
+type Tab = (typeof TABS)[number]["value"]
 
 /** What was playing when the dialog opened; it stays put even if the queue moves on. */
 export type ExportJob = {
@@ -80,14 +90,20 @@ function initialRange({ lines, position, duration }: ExportJob): ClipRange {
   return [start, Math.min(duration, start + DEFAULT_CLIP_SECONDS)]
 }
 
-type Saved = { trackId: string; range: ClipRange }
+type Saved = {
+  trackId: string
+  /** The clip of a song without timed lyrics, which the slider sets. */
+  range: ClipRange
+  /** The lines picked in a song with timed lyrics. */
+  selection: Selection | null
+}
 
-/** The clip range outlives the dialog, so closing it by accident costs nothing. */
+/** The choices outlive the dialog, so closing it by accident costs nothing. */
 let saved: Saved | null = null
 
 function restore(job: ExportJob): Saved {
   if (saved?.trackId === job.track.id) return saved
-  saved = { trackId: job.track.id, range: initialRange(job) }
+  saved = { trackId: job.track.id, range: initialRange(job), selection: null }
   return saved
 }
 
@@ -100,8 +116,6 @@ let savedResolution: ResolutionId = "1080p"
 
 const RESOLUTION_OPTIONS = RESOLUTIONS.map(({ id, label }) => ({ value: id, label }))
 
-type LyricOption = { value: string; label: string; index: number }
-
 export function ExportVideoDialog({
   job,
   onClose,
@@ -109,9 +123,37 @@ export function ExportVideoDialog({
   job: ExportJob | null
   onClose: () => void
 }) {
+  // an export in progress is lost when the dialog closes, so closing it asks first
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+
+  function close() {
+    setBusy(false)
+    setConfirming(false)
+    onClose()
+  }
+
+  function changeBusy(next: boolean) {
+    setBusy(next)
+    // an export that finishes while the question is open makes the question pointless
+    if (!next) setConfirming(false)
+  }
+
   return (
-    <Dialog open={job !== null} onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
-      <DialogContent className="flex max-h-[92svh] flex-col overflow-hidden md:max-w-4xl">
+    <Dialog
+      open={job !== null}
+      onOpenChange={(open, details) => {
+        if (open) return
+        if (busy) {
+          details.cancel()
+          setConfirming(true)
+          return
+        }
+        close()
+      }}
+      disablePointerDismissal
+    >
+      <DialogContent className="flex h-[92svh] max-h-[92svh] flex-col overflow-hidden md:h-auto md:max-w-4xl">
         <DialogHeader className="shrink-0">
           <DialogTitle>Export video (experimental)</DialogTitle>
           <DialogDescription className="truncate">
@@ -120,7 +162,22 @@ export function ExportVideoDialog({
               : null}
           </DialogDescription>
         </DialogHeader>
-        {job ? <ExportBody key={job.track.id} job={job} onClose={onClose} /> : null}
+        {job ? (
+          <ExportBody key={job.track.id} job={job} onBusyChange={changeBusy} onClose={close} />
+        ) : null}
+        {/* inside the dialog, so the two know they are stacked */}
+        <ConfirmDialog
+          open={confirming && busy}
+          onOpenChange={setConfirming}
+          variant="destructive"
+          icon={<TriangleAlert />}
+          title="Stop exporting?"
+          description="The video is not finished. Closing now throws the progress away and you will have to start over."
+          confirmLabel="Stop and close"
+          cancelLabel="Keep exporting"
+          overlayClassName="bg-black/50 supports-backdrop-filter:backdrop-blur-sm"
+          onConfirm={close}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -133,7 +190,15 @@ type Status =
   | { kind: "done"; url: string; file: File; stored: boolean | null }
   | { kind: "error"; message: string }
 
-function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
+function ExportBody({
+  job,
+  onBusyChange,
+  onClose,
+}: {
+  job: ExportJob
+  onBusyChange: (busy: boolean) => void
+  onClose: () => void
+}) {
   const { track, lines, duration } = job
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -144,12 +209,13 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
   const [dark] = useState(() => document.documentElement.classList.contains("dark"))
   // the video uses whichever theme is playing; change it in the player to export another
   const theme: ExportThemeId = ANIMATED_THEMES.find((item) => item.id === job.theme)?.id ?? "winning-son"
-  const [range, setRange] = useState<ClipRange>(initial.range)
+  const [sliderRange, setSliderRange] = useState<ClipRange>(initial.range)
+  const [selection, setSelection] = useState<Selection | null>(initial.selection)
   const [previewAt, setPreviewAt] = useState(initial.range[0])
+  const hasLyrics = lines.some((line) => line.text.trim() !== "")
   const [assets, setAssets] = useState<FrameAssets | null>(null)
-  const [status, setStatus] = useState<Status>({ kind: "idle" })
-  // which line a thumb was set to, for when two lines fall in the same second
-  const [picked, setPicked] = useState<{ from?: number; to?: number }>({})
+  const [status, setRawStatus] = useState<Status>({ kind: "idle" })
+  const [tab, setTab] = useState<Tab>("options")
   const [resolution, setResolution] = useState<ResolutionId>(savedResolution)
   const size = RESOLUTIONS.find((item) => item.id === resolution) ?? RESOLUTIONS[0]
   const [previewing, setPreviewing] = useState(false)
@@ -158,7 +224,29 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
   const rafRef = useRef(0)
   const supported = typeof VideoEncoder !== "undefined" || pickMimeType() !== null
   const busy = status.kind === "preparing" || status.kind === "recording"
-  const [start, end] = range
+  // a song with timed lyrics is cut by the lines picked; one without is cut by the slider
+  const range: ClipRange | null = hasLyrics
+    ? selection
+      ? rangeOf(lines, selection, duration)
+      : null
+    : sliderRange
+  const ready = range !== null && longEnough(range)
+  const [start, end] = range ?? [0, 0]
+  const playing = Math.max(0, activeLineIndex(lines, job.position))
+
+  /** Tells the dialog around this whether an export is running, since closing it then loses it. */
+  function setStatus(next: Status) {
+    setRawStatus(next)
+    onBusyChange(next.kind === "preparing" || next.kind === "recording")
+  }
+
+  useEffect(() => {
+    // closing the tab or reloading would lose the video too
+    if (!busy) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [busy])
 
   useEffect(() => {
     let stale = false
@@ -200,9 +288,11 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
     return () => URL.revokeObjectURL(doneUrl)
   }, [doneUrl])
 
+  // the first picked line, or where the song was playing; a moment is added below
+  const shownAt = hasLyrics ? (selection ? lines[selection.first].time : job.position) : previewAt
   useEffect(() => {
     // a moment into the line, so the preview shows it after its entrance
-    if (!previewing && (status.kind === "idle" || status.kind === "error")) frame(previewAt + 0.3)
+    if (!previewing && (status.kind === "idle" || status.kind === "error")) frame(shownAt + 0.3)
   })
 
   useEffect(
@@ -248,45 +338,29 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
     }
   }
 
-  function changeRange(next: ClipRange, at: number, choice: { from?: number; to?: number } = {}) {
+  /** Anything that changes the clip also discards a finished video, which no longer matches. */
+  function edited() {
     stopPreview()
-    setPreviewAt(at)
-    setRange(next)
-    setPicked(choice)
     setStatus({ kind: "idle" })
+  }
+
+  function changeRange(next: ClipRange, at: number) {
+    edited()
+    setPreviewAt(at)
+    setSliderRange(next)
     remember({ range: next })
   }
 
-  const options: LyricOption[] = lines
-    .flatMap((line, index) => (line.text.trim() ? [{ line, index }] : []))
-    .map(({ line, index }) => ({
-      value: String(index),
-      label: `${clock(line.time)} · ${line.text.trim()}`,
-      index,
-    }))
-  const fromLine = lineAtStart(lines, start, picked.from)
-  const toLine = lineAtEnd(lines, end, duration, picked.to)
-  const fromOption = options.find((option) => option.index === fromLine) ?? null
-  // a clip cannot end before the line it starts on, so those lines are not offered
-  const toOptions = options.filter((option) => option.index >= fromLine)
-  const toOption = toOptions.find((option) => option.index === toLine) ?? null
+  function pickSelection(next: Selection | null) {
+    edited()
+    setSelection(next)
+    remember({ selection: next })
+  }
 
   function pickResolution(next: ResolutionId) {
     savedResolution = next
     setResolution(next)
     setStatus({ kind: "idle" })
-  }
-
-  function pickFrom({ index }: LyricOption) {
-    const whole = Math.floor(duration)
-    const from = Math.floor(lines[index].time)
-    const keep = end - from >= MIN_CLIP_SECONDS ? end : lineEnd(lines, index, duration)
-    changeRange(clampRange([from, keep], range, whole), from, { from: index })
-  }
-
-  function pickTo({ index }: LyricOption) {
-    const next = clampRange([start, lineEnd(lines, index, duration)], range, Math.floor(duration))
-    changeRange(next, next[1] - 1, { to: index })
   }
 
   async function startExport() {
@@ -368,7 +442,7 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
         blob,
         createdAt: Date.now(),
       })
-      setStatus((current) => (current.kind === "done" ? { ...current, stored } : current))
+      setRawStatus((current) => (current.kind === "done" ? { ...current, stored } : current))
     } catch (cause) {
       if (controller.signal.aborted) setStatus({ kind: "idle" })
       else {
@@ -380,20 +454,42 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
     }
   }
 
+
+  const picking = hasLyrics && selection !== null
   const canShare = status.kind === "done" && Boolean(navigator.canShare?.({ files: [status.file] }))
+  const progress = status.kind === "recording" ? status.progress : 0
 
   return (
     <>
-      <div className="scrollbar-none -mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-        <div className="flex flex-col gap-4 md:flex-row md:gap-6">
-          {/* On a phone the preview stays pinned while the controls scroll underneath it. */}
-          <div className="sticky top-0 z-10 -mx-4 shrink-0 bg-popover px-4 pb-2 md:static md:mx-0 md:p-0">
+      <SegmentedControl
+        aria-label="Step"
+        value={tab}
+        onValueChange={setTab}
+        options={TABS}
+        className="flex w-full shrink-0 md:hidden"
+      />
+
+      <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-none md:flex-row md:gap-6">
+        {/* On a phone the two panes take turns; on a desktop they sit side by side. */}
+        <div
+          className={cn(
+            "min-h-0 flex-1 flex-col gap-3 md:flex md:flex-none md:shrink-0",
+            DESKTOP_PREVIEW_WIDTH,
+            tab === "export" ? "flex" : "hidden"
+          )}
+        >
+          <div
+            className={cn(
+              "flex min-h-0 flex-1 items-start justify-center md:flex-none md:items-center",
+              DESKTOP_HEIGHT
+            )}
+          >
             {status.kind === "done" ? (
               <video
                 src={status.url}
                 controls
                 playsInline
-                className={`mx-auto aspect-9/16 rounded-lg bg-black ${PREVIEW_SIZE}`}
+                className="aspect-9/16 h-full max-h-full max-w-full rounded-lg bg-black"
               />
             ) : null}
             <canvas
@@ -404,109 +500,159 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
               className={
                 status.kind === "done"
                   ? "hidden"
-                  : `mx-auto aspect-9/16 rounded-lg border ${PREVIEW_SIZE}`
+                  : "aspect-9/16 h-full max-h-full max-w-full rounded-lg border"
               }
             />
           </div>
 
-          <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:-mx-2 md:max-h-[min(66svh,640px)] md:overflow-y-auto md:px-2 md:py-1">
-            <div className="space-y-3">
-              <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-                <span>Clip</span>
-                <span className="truncate">
-                  Theme: {ANIMATED_THEMES.find((item) => item.id === theme)?.label}
-                </span>
-              </div>
-              <Slider
-                aria-label="Clip range"
-                min={0}
-                max={Math.floor(duration)}
-                step={1}
-                value={range}
-                disabled={busy}
-                onValueChange={(value) => {
-                  const next = clampRange(value as ClipRange, range, Math.floor(duration))
-                  changeRange(next, next[0] !== start ? next[0] : next[1] - 1)
-                }}
-              />
-              <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
-                <span>{start > 0 ? formatDuration(start) : "0:00"}</span>
-                <span>{Math.round(end - start)}s selected</span>
-                <span>{formatDuration(end)}</span>
-              </p>
-            </div>
-
-            {options.length > 0 ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                <LyricPicker
-                  label="From lyric"
-                  options={options}
-                  selected={fromOption}
-                  disabled={busy}
-                  onPick={pickFrom}
-                />
-                <LyricPicker
-                  label="To lyric"
-                  options={toOptions}
-                  selected={toOption}
-                  disabled={busy}
-                  onPick={pickTo}
+          {!supported ? (
+            <p role="alert" className="shrink-0 text-sm text-muted-foreground">
+              This browser cannot record video. Try a recent Chrome or Safari.
+            </p>
+          ) : status.kind === "error" ? (
+            <p role="alert" className="shrink-0 text-sm text-destructive">
+              {status.message}
+            </p>
+          ) : busy ? (
+            <div className="shrink-0 space-y-2">
+              <div
+                role="progressbar"
+                aria-label="Export progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+                className="h-1.5 overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{ width: `${progress}%` }}
                 />
               </div>
-            ) : null}
-
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-                <span>Resolution</span>
-                <span className="tabular-nums">
-                  {size.width}×{size.height}
-                </span>
-              </div>
-              <SegmentedControl
-                aria-label="Resolution"
-                value={resolution}
-                onValueChange={pickResolution}
-                options={RESOLUTION_OPTIONS}
-                disabled={busy}
-                className="flex w-full"
-              />
+              <p className="text-sm text-muted-foreground">
+                {status.kind === "preparing"
+                  ? "Preparing…"
+                  : status.realtime
+                    ? `Recording ${status.progress}%. This takes as long as the clip.`
+                    : `Creating video ${status.progress}%`}
+              </p>
+              <p className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" />
+                Do not close this dialog until it is done. Keep this tab open and visible.
+              </p>
             </div>
+          ) : status.kind === "done" ? (
+            <p className="shrink-0 text-sm text-muted-foreground">
+              {status.stored === false ? (
+                "This browser would not keep a copy, so download it now."
+              ) : status.stored ? (
+                <>
+                  Saved on this device.{" "}
+                  <Link
+                    to="/exports"
+                    onClick={onClose}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    See all exports
+                  </Link>
+                </>
+              ) : (
+                "Saving a copy…"
+              )}
+            </p>
+          ) : null}
+        </div>
 
-            {!supported ? (
-              <p role="alert" className="text-sm text-muted-foreground">
-                This browser cannot record video. Try a recent Chrome or Safari.
-              </p>
-            ) : status.kind === "error" ? (
-              <p role="alert" className="text-sm text-destructive">
-                {status.message}
-              </p>
-            ) : status.kind === "recording" ? (
-              <p className="text-sm text-muted-foreground">
-                {status.realtime
-                  ? `Recording ${status.progress}% — takes as long as the clip. Keep this tab open.`
-                  : `Creating video ${status.progress}%`}
-              </p>
-            ) : status.kind === "done" ? (
-              <p className="text-sm text-muted-foreground">
-                {status.stored === false ? (
-                  "This browser would not keep a copy, so download it now."
-                ) : status.stored ? (
+        <div
+          className={cn(
+            "min-h-0 min-w-0 flex-1 flex-col gap-4 md:flex",
+            DESKTOP_HEIGHT,
+            tab === "options" ? "flex" : "hidden"
+          )}
+        >
+          <div className="shrink-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+              <span>Clip</span>
+              <span className="truncate">
+                Theme: {ANIMATED_THEMES.find((item) => item.id === theme)?.label}
+              </span>
+            </div>
+            {hasLyrics ? (
+              <p className="text-sm tabular-nums">
+                {range ? (
                   <>
-                    Saved on this device.{" "}
-                    <Link
-                      to="/exports"
-                      onClick={onClose}
-                      className="font-medium text-primary underline-offset-4 hover:underline"
-                    >
-                      See all exports
-                    </Link>
+                    {formatDuration(start)} – {formatDuration(end)}
+                    <span className="text-muted-foreground"> · {Math.round(end - start)}s</span>
                   </>
                 ) : (
-                  "Saving a copy…"
+                  <span className="text-muted-foreground">No lyrics picked yet</span>
                 )}
               </p>
-            ) : null}
+            ) : (
+              <>
+                <Slider
+                  aria-label="Clip range"
+                  min={0}
+                  max={Math.floor(duration)}
+                  step={1}
+                  value={sliderRange}
+                  disabled={busy}
+                  onValueChange={(value) => {
+                    const next = clampRange(value as ClipRange, sliderRange, Math.floor(duration))
+                    changeRange(next, next[0] !== start ? next[0] : next[1] - 1)
+                  }}
+                />
+                <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
+                  <span>{start > 0 ? formatDuration(start) : "0:00"}</span>
+                  <span>{Math.round(end - start)}s selected</span>
+                  <span>{formatDuration(end)}</span>
+                </p>
+              </>
+            )}
           </div>
+
+          <div className="shrink-0 space-y-2">
+            <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+              <span>Resolution</span>
+              <span className="tabular-nums">
+                {size.width}×{size.height}
+              </span>
+            </div>
+            <SegmentedControl
+              aria-label="Resolution"
+              value={resolution}
+              onValueChange={pickResolution}
+              options={RESOLUTION_OPTIONS}
+              disabled={busy}
+              className="flex w-full"
+            />
+          </div>
+
+          {hasLyrics ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-2">
+              {/* as tall as the Clear button, so the row does not jump when the button comes and goes */}
+              <div className="flex h-6 items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>
+                  {!range
+                    ? "Tap lyrics to start the clip"
+                    : ready
+                      ? "Tap a line again to unselect it"
+                      : `Select at least ${MIN_CLIP_SECONDS} seconds`}
+                </span>
+                {picking ? (
+                  <Button variant="ghost" size="xs" disabled={busy} onClick={() => pickSelection(null)}>
+                    Clear
+                  </Button>
+                ) : null}
+              </div>
+              <ExportLyricList
+                lines={lines}
+                selection={selection}
+                initialIndex={selection?.first ?? playing}
+                disabled={busy}
+                onTap={(index) => pickSelection(tapLine(lines, selection, index, duration))}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -516,77 +662,53 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
             <LoaderCircle className="animate-spin" />
             Cancel
           </Button>
-        ) : status.kind === "done" ? (
-          <>
-            {canShare ? (
-              <Button
-                variant="outline"
-                onClick={() => void navigator.share({ files: [status.file] }).catch(() => {})}
-              >
-                <Share2 />
-                Share
-              </Button>
-            ) : null}
-            <Button render={<a href={status.url} download={status.file.name} />}>
-              <Download />
-              Download
-            </Button>
-          </>
         ) : (
           <>
             <Button
-              variant="outline"
-              disabled={!assets}
-              onClick={() => (previewing ? stopPreview() : void startPreview())}
+              className={cn("md:hidden", tab === "export" && "hidden")}
+              disabled={!ready}
+              onClick={() => setTab("export")}
             >
-              {previewing ? <Pause /> : <Play />}
-              {previewing ? "Stop" : "Preview"}
+              Next
+              <ArrowRight />
             </Button>
-            <Button disabled={!supported || !assets} onClick={() => void startExport()}>
-              Create video
-            </Button>
+            {/* on a phone these wait on the Export tab; a desktop shows both panes at once */}
+            <div className={cn("contents", tab === "options" && "hidden md:contents")}>
+              {status.kind === "done" ? (
+                <>
+                  {canShare ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => void navigator.share({ files: [status.file] }).catch(() => {})}
+                    >
+                      <Share2 />
+                      Share
+                    </Button>
+                  ) : null}
+                  <Button render={<a href={status.url} download={status.file.name} />}>
+                    <Download />
+                    Download
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={!assets || !ready}
+                    onClick={() => (previewing ? stopPreview() : void startPreview())}
+                  >
+                    {previewing ? <Pause /> : <Play />}
+                    {previewing ? "Stop" : "Preview"}
+                  </Button>
+                  <Button disabled={!supported || !assets || !ready} onClick={() => void startExport()}>
+                    Create video
+                  </Button>
+                </>
+              )}
+            </div>
           </>
         )}
       </DialogFooter>
     </>
-  )
-}
-
-function LyricPicker({
-  label,
-  options,
-  selected,
-  disabled,
-  onPick,
-}: {
-  label: string
-  options: LyricOption[]
-  selected: LyricOption | null
-  disabled: boolean
-  onPick: (option: LyricOption) => void
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <Combobox
-        items={options}
-        value={selected}
-        disabled={disabled}
-        isItemEqualToValue={(a, b) => a.value === b.value}
-        onValueChange={(option) => option && onPick(option)}
-      >
-        <ComboboxTrigger aria-label={label}>{selected?.label ?? "Custom"}</ComboboxTrigger>
-        <ComboboxContent placeholder="Search lyrics…">
-          <ComboboxEmpty>No lyric found</ComboboxEmpty>
-          <ComboboxList>
-            {(option: LyricOption) => (
-              <ComboboxItem key={option.value} value={option}>
-                {option.label}
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-    </div>
   )
 }
