@@ -146,7 +146,7 @@ export function drawChat(
   ctx.fillStyle = c.line
   ctx.fillRect(0, 392, FRAME_WIDTH, 2)
 
-  // bubbles, newest at the bottom; older ones scroll up beneath the floating date label
+  // bubbles, newest at the bottom; older ones scroll up beneath the floating date chip
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, LIST_TOP, FRAME_WIDTH, LIST_BOTTOM - LIST_TOP + 52)
@@ -207,9 +207,14 @@ export function drawChat(
   ctx.fillStyle = fade
   ctx.fillRect(0, LIST_TOP, FRAME_WIDTH, 86)
 
-  // date label: floats with no background, over the messages
+  // date chip: floats over the messages
   ctx.font = `500 20px ${SANS}`
   const chip = ellipsize(ctx, `Today · ${title}`, 500)
+  const chipWidth = ctx.measureText(chip).width + 36
+  ctx.fillStyle = c.muted
+  ctx.beginPath()
+  ctx.roundRect((FRAME_WIDTH - chipWidth) / 2, 404, chipWidth, 32, 16)
+  ctx.fill()
   ctx.fillStyle = c.subtle
   ctx.textAlign = "center"
   ctx.fillText(chip, FRAME_WIDTH / 2, 421)

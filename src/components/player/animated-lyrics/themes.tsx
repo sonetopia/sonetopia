@@ -817,9 +817,9 @@ function ChatTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {/* The date label floats over the messages with no background; bubbles fade out beneath it. */}
+          {/* The date chip floats over the messages; bubbles fade out beneath it. */}
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
-            <span className="max-w-full truncate px-3 py-1 text-[11px] text-muted-foreground">
+            <span className="max-w-full truncate rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground">
               Today · {track.title}
             </span>
           </div>
