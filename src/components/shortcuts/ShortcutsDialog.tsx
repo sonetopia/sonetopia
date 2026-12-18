@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -80,7 +82,9 @@ export function ShortcutsDialogProvider({ children }: { children: ReactNode }) {
               </section>
             ))}
           </div>
-          <DialogFooter className="shrink-0" showCloseButton />
+          <DialogFooter className="shrink-0">
+            <DialogClose render={<Button />}>Close</DialogClose>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </ShortcutsContext.Provider>

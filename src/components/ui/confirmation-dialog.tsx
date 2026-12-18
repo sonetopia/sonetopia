@@ -20,6 +20,8 @@ type ConfirmDialogProps = {
   description?: string
   icon?: ReactNode
   variant?: "default" | "destructive"
+  /** Classes for the backdrop, e.g. to blur a dialog this one opens over. */
+  overlayClassName?: string
   confirmLabel?: string
   cancelLabel?: string
   pendingLabel?: string
@@ -38,6 +40,7 @@ export function ConfirmDialog({
   description,
   icon,
   variant = "default",
+  overlayClassName,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   pendingLabel = "Working...",
@@ -70,7 +73,7 @@ export function ConfirmDialog({
         onOpenChange(nextOpen)
       }}
     >
-      <AlertDialogContent size="sm">
+      <AlertDialogContent size="sm" overlayClassName={overlayClassName}>
         <AlertDialogHeader>
           {icon ? (
             <AlertDialogMedia

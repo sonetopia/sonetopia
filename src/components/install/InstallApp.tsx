@@ -48,16 +48,19 @@ const GUIDES: Record<InstallGuide, { title: string; steps: string[]; note?: stri
   },
 }
 
-/** A labelled pill: says what it does, and its round ends sit well beside the avatar. */
-export function InstallButton() {
+/**
+ * A labelled button that says what it does. By default a pill, whose round ends sit well beside
+ * the avatar in the app; `shape="default"` is a plain button, for beside other plain buttons.
+ */
+export function InstallButton({ shape = "pill" }: { shape?: "pill" | "default" }) {
   const { available } = useInstall()
   if (!available) return null
   return (
     <Button
       variant="secondary"
-      size="sm"
+      size={shape === "pill" ? "sm" : "default"}
       // as tall as the 32px avatar next to it
-      className="h-8! rounded-full px-3.5"
+      className={shape === "pill" ? "h-8! rounded-full px-3.5" : undefined}
       onClick={() => void requestInstall()}
     >
       <Download />
