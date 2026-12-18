@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { ExternalLink, Heart } from "lucide-react"
+import { GithubMark } from "@/components/shared/GithubMark"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -13,6 +14,7 @@ import {
   SUPPORT_COPY,
   SUPPORT_EVENT,
   SUPPORT_LINKS,
+  SUPPORT_OPEN_SOURCE,
   type SupportReason,
 } from "@/lib/support"
 
@@ -38,38 +40,59 @@ export function SupportDialogProvider({ children }: { children: ReactNode }) {
     <SupportContext.Provider value={value}>
       {children}
       <Dialog open={reason !== null} onOpenChange={(open) => !open && setReason(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[85svh] flex-col overflow-hidden sm:max-w-lg">
+          <DialogHeader className="shrink-0">
             <span className="mb-1 grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
               <Heart className="size-5" />
             </span>
             <DialogTitle>{copy.title}</DialogTitle>
             <DialogDescription className="sr-only">Ways to support Sonetopia</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-            {copy.body.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
-          <ul className="flex flex-col gap-2">
-            {SUPPORT_LINKS.map((link) => (
-              <li key={link.id}>
-                <Button
-                  variant="outline"
-                  className="h-auto w-full justify-between px-3 py-2.5"
-                  render={<a href={link.url} target="_blank" rel="noopener noreferrer" />}
-                >
-                  <span className="flex flex-col items-start text-left">
-                    <span className="font-medium">{link.label}</span>
-                    <span className="text-xs font-normal text-muted-foreground">{link.hint}</span>
+          <div className="scrollbar-none -mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
+            <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+              {copy.body.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
+            <ul className="flex flex-col gap-2 mb-1">
+              {SUPPORT_LINKS.map((link) => (
+                <li key={link.id}>
+                  <Button
+                    variant="outline"
+                    className="h-auto w-full justify-between px-3 py-2.5"
+                    render={<a href={link.url} target="_blank" rel="noopener noreferrer" />}
+                  >
+                    <span className="flex flex-col items-start text-left">
+                      <span className="font-medium">{link.label}</span>
+                      <span className="text-xs font-normal text-muted-foreground">{link.hint}</span>
+                    </span>
+                    <ExternalLink />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="space-y-3 border-t pt-3">
+              <p className="text-sm leading-relaxed text-muted-foreground">{SUPPORT_OPEN_SOURCE.text}</p>
+              <Button
+                variant="outline"
+                className="h-auto w-full justify-between px-3 py-2.5"
+                render={<a href={SUPPORT_OPEN_SOURCE.url} target="_blank" rel="noopener noreferrer" />}
+              >
+                <span className="flex items-center gap-3 text-left">
+                  <GithubMark className="size-5 shrink-0" />
+                  <span className="flex flex-col items-start">
+                    <span className="font-medium">{SUPPORT_OPEN_SOURCE.label}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {SUPPORT_OPEN_SOURCE.hint}
+                    </span>
                   </span>
-                  <ExternalLink />
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setReason(null)}>
+                </span>
+                <ExternalLink />
+              </Button>
+            </div>
+          </div>
+          <DialogFooter className="shrink-0">
+            <Button onClick={() => setReason(null)}>
               Maybe later
             </Button>
           </DialogFooter>

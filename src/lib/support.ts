@@ -14,6 +14,17 @@ export const SUPPORT_LINKS = [
   },
 ] as const
 
+/** The project's code, which people can star, report issues on, or contribute to. */
+export const GITHUB_URL = "https://github.com/sonetopia/sonetopia"
+
+/** Other ways to help than money; the support dialog shows this under the payment links. */
+export const SUPPORT_OPEN_SOURCE = {
+  text: "Money is not the only way to help. Sonetopia is open source, so a star, a bug report or a pull request on GitHub means just as much.",
+  label: "Sonetopia on GitHub",
+  hint: "Star it, report an issue or contribute code",
+  url: GITHUB_URL,
+} as const
+
 export type SupportReason = "general" | "users" | "storage"
 
 export const SUPPORT_EVENT = "sonetopia:support"

@@ -7,6 +7,7 @@ import {
   HardDrive,
   HardDriveUpload,
   Headphones,
+  Heart,
   ListMusic,
   Pause,
   Play,
@@ -17,8 +18,11 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react"
+import { GithubMark } from "@/components/shared/GithubMark"
+import { useSupport } from "@/components/support/SupportDialog"
 import { Button } from "@/components/ui/button"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { GITHUB_URL } from "@/lib/support"
 
 const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
@@ -90,6 +94,7 @@ type SoundEffect = {
 
 export function LandingPage() {
   const isMobile = useIsMobile()
+  const { openSupport } = useSupport()
   const [soundEffects, setSoundEffects] = useState<SoundEffect[]>([])
   const [activeSoundEffect, setActiveSoundEffect] = useState<SoundEffect | null>(null)
   const [isSoundEffectPlaying, setIsSoundEffectPlaying] = useState(false)
@@ -171,8 +176,12 @@ export function LandingPage() {
             Sonetopia is a quiet home for the audio you already own. Upload once, then listen from
             any browser without filling your phone with copies.
           </p>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2">
             {primaryButton}
+            <Button size="lg" variant="outline" onClick={() => openSupport("general")}>
+              <Heart />
+              Support the project
+            </Button>
           </div>
         </div>
 
@@ -291,6 +300,31 @@ export function LandingPage() {
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      <section className="grid gap-8 border-t py-20 lg:grid-cols-[0.7fr_1.3fr]">
+        <div className="space-y-3">
+          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">Open source</p>
+          <h2 className="font-heading max-w-xs text-3xl font-semibold leading-tight tracking-[-0.03em]">
+            Built in the open.
+          </h2>
+        </div>
+        <div className="space-y-6">
+          <p className="max-w-xl text-sm leading-6 text-muted-foreground">
+            Sonetopia is made by one person, and the server costs money every month. If it has been
+            useful, you can chip in, or help with the code: a star, a bug report or a pull request on
+            GitHub all count.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              render={<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" />}
+            >
+              <GithubMark className="size-4" />
+              View on GitHub
+            </Button>
+          </div>
         </div>
       </section>
 

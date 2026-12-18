@@ -3,8 +3,10 @@ import { ArrowRight, Heart, Moon, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InstallButton } from "@/components/install/InstallApp"
 import { Brand } from "@/components/shared"
+import { GithubMark } from "@/components/shared/GithubMark"
 import { useTheme } from "@/lib/theme"
 import { useSupport } from "@/components/support/SupportDialog"
+import { GITHUB_URL } from "@/lib/support"
 
 export function PublicShell() {
   const { dark, toggle } = useTheme()
@@ -38,14 +40,25 @@ export function PublicShell() {
       <footer className="border-t">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-6 text-xs text-muted-foreground">
           <span>Sonetopia — your sound, everywhere.</span>
-          <button
-            type="button"
-            onClick={() => openSupport("general")}
-            className="flex items-center gap-1.5 hover:text-foreground"
-          >
-            <Heart className="size-3.5" />
-            Support this project
-          </button>
+          <div className="flex items-center gap-4">
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 whitespace-nowrap hover:text-foreground"
+            >
+              <GithubMark className="size-3.5" />
+              GitHub
+            </a>
+            <button
+              type="button"
+              onClick={() => openSupport("general")}
+              className="flex items-center gap-1.5 whitespace-nowrap hover:text-foreground"
+            >
+              <Heart className="size-3.5" />
+              Support this project
+            </button>
+          </div>
         </div>
       </footer>
     </div>
