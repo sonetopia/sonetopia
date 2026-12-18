@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Slider } from "@/components/ui/slider"
 import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
 import { useCoverUrl } from "@/lib/covers"
@@ -29,10 +30,12 @@ import { clock } from "@/lib/video-export/frame-kit"
 import {
   FRAME_HEIGHT,
   FRAME_WIDTH,
+  RESOLUTIONS,
   drawFrame,
   loadFrameFonts,
   type ExportThemeId,
   type FrameAssets,
+  type ResolutionId,
 } from "@/lib/video-export/frames"
 import { lineAtEnd, lineAtStart, lineEnd } from "@/lib/video-export/lyric-range"
 import {
@@ -92,6 +95,11 @@ function remember(patch: Partial<Omit<Saved, "trackId">>) {
   if (saved) saved = { ...saved, ...patch }
 }
 
+/** The size picked last time, so it does not have to be chosen again for every video. */
+let savedResolution: ResolutionId = "1080p"
+
+const RESOLUTION_OPTIONS = RESOLUTIONS.map(({ id, label }) => ({ value: id, label }))
+
 type LyricOption = { value: string; label: string; index: number }
 
 export function ExportVideoDialog({
@@ -142,6 +150,8 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
   const [status, setStatus] = useState<Status>({ kind: "idle" })
   // which line a thumb was set to, for when two lines fall in the same second
   const [picked, setPicked] = useState<{ from?: number; to?: number }>({})
+  const [resolution, setResolution] = useState<ResolutionId>(savedResolution)
+  const size = RESOLUTIONS.find((item) => item.id === resolution) ?? RESOLUTIONS[0]
   const [previewing, setPreviewing] = useState(false)
   const previewRef = useRef<HTMLAudioElement | null>(null)
   const frameRef = useRef<(time: number) => void>(() => {})
@@ -261,6 +271,12 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
   const toOptions = options.filter((option) => option.index >= fromLine)
   const toOption = toOptions.find((option) => option.index === toLine) ?? null
 
+  function pickResolution(next: ResolutionId) {
+    savedResolution = next
+    setResolution(next)
+    setStatus({ kind: "idle" })
+  }
+
   function pickFrom({ index }: LyricOption) {
     const whole = Math.floor(duration)
     const from = Math.floor(lines[index].time)
@@ -295,12 +311,13 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
       if (!canvas || !assets) throw new Error("The preview is not ready yet")
 
       const { canRender, renderClip } = await import("@/lib/video-export/render")
-      const fast = await canRender(canvas.width, canvas.height, audioRef.current)
+      const fast = await canRender(size.width, size.height, size.bitrate, audioRef.current)
       controller.signal.throwIfAborted()
 
       let shown = -1
       const options = {
         canvas,
+        bitrate: size.bitrate,
         buffer: audioRef.current,
         start,
         end,
@@ -318,19 +335,27 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
       if (fast) {
         // Rendering into a canvas that is on screen is far slower, so use a detached one.
         const offscreen = document.createElement("canvas")
-        offscreen.width = FRAME_WIDTH
-        offscreen.height = FRAME_HEIGHT
+        offscreen.width = size.width
+        offscreen.height = size.height
         blob = await renderClip({
           ...options,
           canvas: offscreen,
           draw: (time) => frame(time, offscreen),
         })
       } else {
-        blob = await recordClip({ ...options, context })
+        // no detached canvas here: the recorder follows the one on screen, so it takes the size
+        canvas.width = size.width
+        canvas.height = size.height
+        try {
+          blob = await recordClip({ ...options, context })
+        } finally {
+          canvas.width = FRAME_WIDTH
+          canvas.height = FRAME_HEIGHT
+        }
       }
       const extension = blob.type.includes("mp4") ? "mp4" : "webm"
       const base = track.title.replace(/[\\/:*?"<>|]+/g, "").trim() || "sonetopia"
-      const name = `${base} (${theme}).${extension}`
+      const name = `${base} (${theme}, ${size.id}).${extension}`
       const file = new File([blob], name, { type: blob.type })
       setStatus({ kind: "done", file, url: URL.createObjectURL(blob), stored: null })
       const stored = await saveExport({
@@ -429,6 +454,23 @@ function ExportBody({ job, onClose }: { job: ExportJob; onClose: () => void }) {
                 />
               </div>
             ) : null}
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+                <span>Resolution</span>
+                <span className="tabular-nums">
+                  {size.width}×{size.height}
+                </span>
+              </div>
+              <SegmentedControl
+                aria-label="Resolution"
+                value={resolution}
+                onValueChange={pickResolution}
+                options={RESOLUTION_OPTIONS}
+                disabled={busy}
+                className="flex w-full"
+              />
+            </div>
 
             {!supported ? (
               <p role="alert" className="text-sm text-muted-foreground">

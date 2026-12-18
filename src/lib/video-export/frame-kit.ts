@@ -1,9 +1,17 @@
 import type { AnimatedThemeId } from "@/lib/animated-lyrics"
 import type { LyricLine } from "@/lib/lyrics"
 
-// 9:16. Larger (1080×1920) takes noticeably longer to encode.
+// 9:16. The themes draw on this 720×1280 grid whatever the export size is; `drawFrame` scales it.
 export const FRAME_WIDTH = 720
 export const FRAME_HEIGHT = 1280
+
+/** Export sizes. A bigger one is sharper but takes longer to encode and makes a bigger file. */
+export const RESOLUTIONS = [
+  { id: "1080p", label: "1080p", width: 1080, height: 1920, bitrate: 8_000_000 },
+  { id: "720p", label: "720p", width: 720, height: 1280, bitrate: 5_000_000 },
+  { id: "480p", label: "480p", width: 480, height: 854, bitrate: 2_500_000 },
+] as const
+export type ResolutionId = (typeof RESOLUTIONS)[number]["id"]
 
 /**
  * Instagram and TikTok cover roughly the top 14% and the bottom 20% of a story with their own

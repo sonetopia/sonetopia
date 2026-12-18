@@ -20,8 +20,8 @@ import { drawDistorted } from "@/lib/video-export/theme-distorted"
 import { drawKinetic } from "@/lib/video-export/theme-kinetic"
 import { wrapText } from "@/lib/video-export/range"
 
-export { FRAME_HEIGHT, FRAME_WIDTH, SAFE_BOTTOM, SAFE_TOP } from "@/lib/video-export/frame-kit"
-export type { FrameAssets, FrameInput } from "@/lib/video-export/frame-kit"
+export { FRAME_HEIGHT, FRAME_WIDTH, RESOLUTIONS, SAFE_BOTTOM, SAFE_TOP } from "@/lib/video-export/frame-kit"
+export type { FrameAssets, FrameInput, ResolutionId } from "@/lib/video-export/frame-kit"
 
 export const EXPORT_THEMES = ANIMATED_THEMES.map(({ id, label }) => ({ id, label }))
 export type ExportThemeId = AnimatedThemeId
@@ -44,8 +44,11 @@ export async function loadFrameFonts() {
   )
 }
 
+/** Draws on the 720×1280 grid, scaled to whatever size the canvas is. */
 export function drawFrame(ctx: CanvasRenderingContext2D, input: FrameInput) {
   ctx.save()
+  ctx.scale(ctx.canvas.width / FRAME_WIDTH, ctx.canvas.height / FRAME_HEIGHT)
+  ctx.imageSmoothingQuality = "high"
   ctx.textBaseline = "middle"
   ctx.textAlign = "center"
   switch (input.theme) {

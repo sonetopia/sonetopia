@@ -13,11 +13,12 @@ import {
 } from "mediabunny"
 
 const FPS = 30
-const VIDEO_BITRATE = 3_500_000
 const AUDIO_BITRATE = 192_000
 
 type RenderOptions = {
   canvas: HTMLCanvasElement
+  /** Video bits per second. */
+  bitrate: number
   buffer: AudioBuffer
   start: number
   end: number
@@ -43,10 +44,10 @@ function slice(buffer: AudioBuffer, from: number, to: number) {
 }
 
 /** Whether this browser can encode H.264 and AAC itself. */
-export async function canRender(width: number, height: number, buffer: AudioBuffer) {
+export async function canRender(width: number, height: number, bitrate: number, buffer: AudioBuffer) {
   if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false
   const [video, audio] = await Promise.all([
-    canEncodeVideo("avc", { width, height, bitrate: VIDEO_BITRATE }),
+    canEncodeVideo("avc", { width, height, bitrate }),
     canEncodeAudio("aac", {
       numberOfChannels: buffer.numberOfChannels,
       sampleRate: buffer.sampleRate,
@@ -56,11 +57,11 @@ export async function canRender(width: number, height: number, buffer: AudioBuff
   return video && audio
 }
 
-export async function renderClip({ canvas, buffer, start, end, draw, onProgress, signal }: RenderOptions) {
+export async function renderClip({ canvas, bitrate, buffer, start, end, draw, onProgress, signal }: RenderOptions) {
   const target = new BufferTarget()
   // the index goes at the front, so players and social apps know the size straight away
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target })
-  const video = new CanvasSource(canvas, { codec: "avc", bitrate: VIDEO_BITRATE })
+  const video = new CanvasSource(canvas, { codec: "avc", bitrate })
   const audio = new AudioBufferSource({ codec: "aac", bitrate: AUDIO_BITRATE })
   output.addVideoTrack(video, { frameRate: FPS })
   output.addAudioTrack(audio)

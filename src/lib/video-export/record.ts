@@ -17,6 +17,8 @@ export function pickMimeType() {
 
 type RecordOptions = {
   canvas: HTMLCanvasElement
+  /** Video bits per second. */
+  bitrate: number
   context: AudioContext
   buffer: AudioBuffer
   start: number
@@ -31,7 +33,7 @@ type RecordOptions = {
  * Records canvas + audio in real time. The audio comes from the decoded file and drives the
  * clock, so the lyrics in the video are sample-accurate. Nothing is played out loud.
  */
-export function recordClip({ canvas, context, buffer, start, end, draw, onProgress, signal }: RecordOptions) {
+export function recordClip({ canvas, bitrate, context, buffer, start, end, draw, onProgress, signal }: RecordOptions) {
   const mimeType = pickMimeType()
   if (!mimeType) return Promise.reject(new Error("This browser cannot record video"))
 
@@ -48,7 +50,7 @@ export function recordClip({ canvas, context, buffer, start, end, draw, onProgre
     ])
     const recorder = new MediaRecorder(stream, {
       mimeType,
-      videoBitsPerSecond: 4_000_000,
+      videoBitsPerSecond: bitrate,
       audioBitsPerSecond: 192_000,
     })
     const chunks: Blob[] = []
