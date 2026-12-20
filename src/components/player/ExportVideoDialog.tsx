@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import {
   ArrowRight,
   Download,
+  Info,
   LoaderCircle,
   Pause,
   Play,
@@ -41,7 +42,6 @@ import {
 } from "@/lib/video-export/frames"
 import { longEnough, rangeOf, tapLine, type Selection } from "@/lib/video-export/lyric-range"
 import {
-  MAX_CLIP_SECONDS,
   MIN_CLIP_SECONDS,
   clampRange,
   type ClipRange,
@@ -158,7 +158,7 @@ export function ExportVideoDialog({
           <DialogTitle>Export video (experimental)</DialogTitle>
           <DialogDescription className="truncate">
             {job
-              ? `${job.track.title} · ${ANIMATED_THEMES.find((item) => item.id === job.theme)?.label ?? ""} · up to ${MAX_CLIP_SECONDS} seconds`
+              ? `${job.track.title} · ${ANIMATED_THEMES.find((item) => item.id === job.theme)?.label ?? ""}`
               : null}
           </DialogDescription>
         </DialogHeader>
@@ -608,6 +608,11 @@ function ExportBody({
                 </p>
               </>
             )}
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <Info className="mt-px size-3.5 shrink-0" />
+              Sharing to an Instagram story? Stories are limited to 60 seconds, so keep your clip
+              under that.
+            </p>
           </div>
 
           <div className="shrink-0 space-y-2">
