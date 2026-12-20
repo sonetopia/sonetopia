@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 
 .env
+# Promo video tooling and output (local only)
+promo-videos/
