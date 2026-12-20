@@ -546,7 +546,7 @@ function ExportBody({
                 "This browser would not keep a copy, so download it now."
               ) : status.stored ? (
                 <>
-                  Saved on this device.{" "}
+                  Saved in the app.{" "}
                   <Link
                     to="/exports"
                     onClick={onClose}
