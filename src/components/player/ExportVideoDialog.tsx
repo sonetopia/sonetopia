@@ -523,7 +523,7 @@ function ExportBody({
               </span>
             </div>
             {hasLyrics ? (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
+              <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm tabular-nums">
                 {range ? (
                   <>
                     {formatDuration(start)} – {formatDuration(end)}
@@ -534,7 +534,7 @@ function ExportBody({
                 )}
               </p>
             ) : (
-              <>
+              <div className="space-y-3 rounded-lg bg-primary/10 px-3 py-3">
                 <Slider
                   aria-label="Clip range"
                   min={0}
@@ -552,7 +552,7 @@ function ExportBody({
                   <span>{Math.round(end - start)}s selected</span>
                   <span>{formatDuration(end)}</span>
                 </p>
-              </>
+              </div>
             )}
           </div>
 
