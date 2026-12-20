@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest"
 import { clampRange, wrapText } from "@/lib/video-export/range"
 
 describe("clampRange", () => {
-  it("never lets a clip exceed 59 seconds, pulling the other thumb along", () => {
-    expect(clampRange([10, 120], [10, 40], 200)).toEqual([61, 120])
-    expect(clampRange([0, 120], [60, 120], 200)).toEqual([0, 59])
+  it("has no maximum length: a clip can be as long as the track", () => {
+    expect(clampRange([10, 190], [10, 40], 200)).toEqual([10, 190])
+    expect(clampRange([0, 200], [60, 200], 200)).toEqual([0, 200])
   })
 
   it("keeps a minimum length and stays inside the track", () => {

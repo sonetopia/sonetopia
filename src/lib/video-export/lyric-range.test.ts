@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import { lineEnd, longEnough, rangeOf, tapLine } from "@/lib/video-export/lyric-range"
-import { MAX_CLIP_SECONDS } from "@/lib/video-export/range"
 
 /** A line every five seconds: line `i` runs from 5i to 5i + 5. */
 const steady = Array.from({ length: 60 }, (_, i) => ({ time: i * 5, text: `line ${i}` }))
@@ -33,12 +32,12 @@ describe("rangeOf", () => {
     expect(rangeOf(shifted, { first: 1, last: 1 }, 300)).toEqual([300, 300])
   })
 
-  it("holds a line longer than the maximum to the maximum", () => {
+  it("lets a long line run its whole length", () => {
     const long = [
       { time: 0, text: "a very long note" },
       { time: 90, text: "next" },
     ]
-    expect(rangeOf(long, { first: 0, last: 0 }, 200)).toEqual([0, MAX_CLIP_SECONDS])
+    expect(rangeOf(long, { first: 0, last: 0 }, 200)).toEqual([0, 90])
   })
 })
 
@@ -75,16 +74,14 @@ describe("tapLine", () => {
     expect(tapLine(steady, { first: 2, last: 2 }, 2, 300)).toBeNull()
   })
 
-  it("starts a new selection when the tap is too far to stretch to", () => {
-    // from line 2 (10s) to line 30 (155s) is far past the maximum
-    expect(tapLine(steady, { first: 2, last: 4 }, 30, 300)).toEqual({ first: 30, last: 30 })
-    expect(tapLine(steady, { first: 30, last: 31 }, 2, 300)).toEqual({ first: 2, last: 2 })
+  it("stretches however far the tap is", () => {
+        expect(tapLine(steady, { first: 2, last: 4 }, 30, 300)).toEqual({ first: 2, last: 30 })
+    expect(tapLine(steady, { first: 30, last: 31 }, 2, 300)).toEqual({ first: 2, last: 31 })
   })
 
-  it("still stretches when the clip lands right on the maximum", () => {
-    // lines 0..11 run from 0 to 60s, one second over; 0..10 is 55s
-    expect(tapLine(steady, { first: 0, last: 0 }, 10, 300)).toEqual({ first: 0, last: 10 })
-    expect(tapLine(steady, { first: 0, last: 0 }, 11, 300)).toEqual({ first: 11, last: 11 })
+  it("keeps stretching past a minute", () => {
+        expect(tapLine(steady, { first: 0, last: 0 }, 10, 300)).toEqual({ first: 0, last: 10 })
+    expect(tapLine(steady, { first: 0, last: 0 }, 11, 300)).toEqual({ first: 0, last: 11 })
   })
 
   it("steps over empty lines when unselecting", () => {

@@ -1,10 +1,9 @@
-export const MAX_CLIP_SECONDS = 59
 export const MIN_CLIP_SECONDS = 5
 
 export type ClipRange = [start: number, end: number]
 
 /**
- * Keeps a two-thumb selection inside the track and between the minimum and maximum length.
+ * Keeps a two-thumb selection inside the track and above the minimum length.
  * The thumb being dragged wins: the other one is pulled along behind it.
  */
 export function clampRange(next: ClipRange, previous: ClipRange, duration: number): ClipRange {
@@ -15,10 +14,10 @@ export function clampRange(next: ClipRange, previous: ClipRange, duration: numbe
 
   if (movedStart) {
     start = Math.min(Math.max(0, start), total - min)
-    end = Math.min(total, Math.max(start + min, Math.min(end, start + MAX_CLIP_SECONDS)))
+    end = Math.min(total, Math.max(start + min, end))
   } else {
     end = Math.min(Math.max(min, end), total)
-    start = Math.max(0, Math.min(end - min, Math.max(start, end - MAX_CLIP_SECONDS)))
+    start = Math.max(0, Math.min(end - min, start))
   }
   return [start, end]
 }
