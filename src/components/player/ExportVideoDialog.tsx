@@ -50,6 +50,8 @@ import { pickMimeType, recordClip } from "@/lib/video-export/record"
 import { saveExport } from "@/lib/video-export/store"
 
 const DEFAULT_CLIP_SECONDS = 30
+/** Social media clips and stories tend to cap around a minute: a longer clip gets a quiet hint, nothing is enforced. */
+const STORY_SECONDS = 60
 /**
  * On a desktop the two sides are as tall as each other, so the screen never needs to scroll. The
  * dialog is at most 92svh tall; 17rem is what the header, the status line and the footer take.
@@ -459,6 +461,14 @@ function ExportBody({
 
 
   const picking = hasLyrics && selection !== null
+  // only shown when it matters, in the line that already says how long the clip is
+  const storyNote =
+    end - start > STORY_SECONDS ? (
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+        <Info className="size-3" />
+        Under 60s works best for social media
+      </span>
+    ) : null
   const canShare = status.kind === "done" && Boolean(navigator.canShare?.({ files: [status.file] }))
   const progress = status.kind === "recording" ? status.progress : 0
 
@@ -524,11 +534,12 @@ function ExportBody({
               </span>
             </div>
             {hasLyrics ? (
-              <p className="text-sm tabular-nums">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
                 {range ? (
                   <>
                     {formatDuration(start)} – {formatDuration(end)}
                     <span className="text-muted-foreground"> · {Math.round(end - start)}s</span>
+                    {storyNote}
                   </>
                 ) : (
                   <span className="text-muted-foreground">No lyrics picked yet</span>
@@ -553,13 +564,9 @@ function ExportBody({
                   <span>{Math.round(end - start)}s selected</span>
                   <span>{formatDuration(end)}</span>
                 </p>
+                {storyNote ? <div>{storyNote}</div> : null}
               </>
             )}
-            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-              <Info className="mt-px size-3.5 shrink-0" />
-              Sharing to an Instagram story? Stories are limited to 60 seconds, so keep your clip
-              under that.
-            </p>
           </div>
 
           <div className="shrink-0 space-y-2">
