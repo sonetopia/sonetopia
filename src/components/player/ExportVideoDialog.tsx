@@ -50,10 +50,13 @@ import { pickMimeType, recordClip } from "@/lib/video-export/record"
 import { saveExport } from "@/lib/video-export/store"
 
 const DEFAULT_CLIP_SECONDS = 30
-/** On a desktop the two sides are as tall as each other, so the screen never needs to scroll. */
-const DESKTOP_HEIGHT = "md:h-[min(66svh,640px)]"
+/**
+ * On a desktop the two sides are as tall as each other, so the screen never needs to scroll. The
+ * dialog is at most 92svh tall; 17rem is what the header, the status line and the footer take.
+ */
+const DESKTOP_HEIGHT = "md:h-[min(max(calc(92svh_-_17rem),15rem),640px)]"
 /** The preview is 9:16, so its width follows from the height above. */
-const DESKTOP_PREVIEW_WIDTH = "md:w-[min(37.125svh,360px)]"
+const DESKTOP_PREVIEW_WIDTH = "md:w-[min(max(calc((92svh_-_17rem)*0.5625),8.4375rem),360px)]"
 
 const TABS = [
   { value: "options", label: "Options" },
@@ -504,62 +507,6 @@ function ExportBody({
               }
             />
           </div>
-
-          {!supported ? (
-            <p role="alert" className="shrink-0 text-sm text-muted-foreground">
-              This browser cannot record video. Try a recent Chrome or Safari.
-            </p>
-          ) : status.kind === "error" ? (
-            <p role="alert" className="shrink-0 text-sm text-destructive">
-              {status.message}
-            </p>
-          ) : busy ? (
-            <div className="shrink-0 space-y-2">
-              <div
-                role="progressbar"
-                aria-label="Export progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress}
-                className="h-1.5 overflow-hidden rounded-full bg-muted"
-              >
-                <div
-                  className="h-full rounded-full bg-primary transition-[width]"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {status.kind === "preparing"
-                  ? "Preparing…"
-                  : status.realtime
-                    ? `Recording ${status.progress}%. This takes as long as the clip.`
-                    : `Creating video ${status.progress}%`}
-              </p>
-              <p className="flex items-start gap-1.5 text-xs font-medium text-foreground">
-                <TriangleAlert className="mt-px size-3.5 shrink-0" />
-                Do not close this dialog until it is done. Keep this tab open and visible.
-              </p>
-            </div>
-          ) : status.kind === "done" ? (
-            <p className="shrink-0 text-sm text-muted-foreground">
-              {status.stored === false ? (
-                "This browser would not keep a copy, so download it now."
-              ) : status.stored ? (
-                <>
-                  Saved in the app.{" "}
-                  <Link
-                    to="/exports"
-                    onClick={onClose}
-                    className="font-medium text-primary underline-offset-4 hover:underline"
-                  >
-                    See all exports
-                  </Link>
-                </>
-              ) : (
-                "Saving a copy…"
-              )}
-            </p>
-          ) : null}
         </div>
 
         <div
@@ -661,7 +608,72 @@ function ExportBody({
         </div>
       </div>
 
-      <DialogFooter className="shrink-0">
+      {/* Full width, under both panes: in the narrow preview column the text wrapped, and its height was never counted in the dialog. On a phone it keeps the height of the longest status (the progress), so the preview does not resize when the export starts or ends. */}
+      <div
+        className={cn(
+          "shrink-0 flex-col md:flex",
+          tab === "export" ? "flex min-h-[4.75rem] md:min-h-0" : "hidden"
+        )}
+      >
+        {!supported ? (
+          <p role="alert" className="shrink-0 text-sm text-muted-foreground">
+            This browser cannot record video. Try a recent Chrome or Safari.
+          </p>
+        ) : status.kind === "error" ? (
+          <p role="alert" className="shrink-0 text-sm text-destructive">
+            {status.message}
+          </p>
+        ) : busy ? (
+          <div className="shrink-0 space-y-2">
+            <div
+              role="progressbar"
+              aria-label="Export progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+              className="h-1.5 overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {status.kind === "preparing"
+                ? "Preparing…"
+                : status.realtime
+                  ? `Recording ${status.progress}%. This takes as long as the clip.`
+                  : `Creating video ${status.progress}%`}
+            </p>
+            <p className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+              <TriangleAlert className="mt-px size-3.5 shrink-0" />
+              Do not close this dialog until it is done. Keep this tab open and visible.
+            </p>
+          </div>
+        ) : status.kind === "done" ? (
+          <p className="shrink-0 text-sm text-muted-foreground">
+            {status.stored === false ? (
+              "This browser would not keep a copy, so download it now."
+            ) : status.stored ? (
+              <>
+                Saved in the app.{" "}
+                <Link
+                  to="/exports"
+                  onClick={onClose}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  See all exports
+                </Link>
+              </>
+            ) : (
+              "Saving a copy…"
+            )}
+          </p>
+        ) : null}
+      </div>
+
+      {/* one row on a phone too: stacked buttons made the footer taller or shorter between steps */}
+      <DialogFooter className="shrink-0 flex-row justify-end">
         {busy ? (
           <Button variant="outline" onClick={() => abortRef.current?.abort()}>
             <LoaderCircle className="animate-spin" />
