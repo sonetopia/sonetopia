@@ -16,7 +16,6 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
-import { Slider } from "@/components/ui/slider"
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
@@ -66,7 +65,6 @@ export function NowPlayingView() {
     isPlaying,
     position,
     duration,
-    volume,
     repeat,
     shuffle,
     queue,
@@ -74,7 +72,6 @@ export function NowPlayingView() {
     next,
     previous,
     seek,
-    setVolume,
     toggleShuffle,
     cycleRepeat,
     jumpTo,
@@ -315,18 +312,6 @@ export function NowPlayingView() {
               >
                 {repeat === "one" ? <Repeat1 className="size-5" /> : <Repeat className="size-5" />}
               </Button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Slider
-                className="w-40"
-                aria-label="Volume"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(volume * 100)}
-                onValueChange={(value) => setVolume((value as number) / 100)}
-              />
             </div>
             </section>
           )}

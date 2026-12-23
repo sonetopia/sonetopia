@@ -21,9 +21,16 @@ type PlayerPrefs = {
   shuffle: boolean
 }
 
-const DEFAULT_PREFS: PlayerPrefs = { volume: 0.8, repeat: "off", shuffle: false }
+const DEFAULT_PREFS: PlayerPrefs = { volume: 1, repeat: "off", shuffle: false }
 const PLAYER_KEY = "sonetopia:player"
 const QUEUE_KEY = "sonetopia:queue"
+
+/** Sound is only on or off, so a level saved while there was still a slider counts as on. */
+function loadPrefs(): PlayerPrefs {
+  const prefs = loadJSON<PlayerPrefs>(PLAYER_KEY, DEFAULT_PREFS)
+  return { ...prefs, volume: prefs.volume === 0 ? 0 : 1 }
+}
+
 const SIGNED_URL_REFRESH_MARGIN_MS = 60_000
 /** Cap on how long a URL must stay valid; longer audio relies on error recovery instead. */
 const MAX_PLAY_WINDOW_MS = 30 * 60_000
@@ -167,8 +174,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [restoredQueue] = useState(() => loadQueueSnapshot(user?.id))
   const [prefs, setPrefs] = useState<PlayerPrefs>(() =>
     restoredQueue
-      ? loadJSON<PlayerPrefs>(PLAYER_KEY, DEFAULT_PREFS)
-      : { ...loadJSON<PlayerPrefs>(PLAYER_KEY, DEFAULT_PREFS), shuffle: false }
+      ? loadPrefs()
+      : { ...loadPrefs(), shuffle: false }
   )
   const [storedQueue, setQueue] = useState<Track[]>(restoredQueue?.tracks ?? [])
   const [currentIndex, setCurrentIndex] = useState(restoredQueue?.currentIndex ?? -1)
