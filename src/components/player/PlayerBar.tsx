@@ -121,8 +121,8 @@ export function PlayerBar() {
           {isMobile ? (
             <div className="flex items-center gap-1">
               <Button
-                variant="ghost"
                 size="icon-lg"
+                className="rounded-full"
                 aria-label={isPlaying ? "Pause" : "Play"}
                 onClick={toggle}
               >
