@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactElement } from "react"
+import { useRef, useState, type FormEvent, type ReactElement } from "react"
+import { ImagePlus, Trash2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/components/ui/notification-toast"
 import {
@@ -11,14 +12,20 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { COVER_ACCEPT, coverFileError } from "@/lib/storage"
 
 export type PlaylistFormValues = {
   name: string
+  /** A new cover, or null to remove the current one. Left out when the cover stays as it is. */
+  cover?: File | null
 }
 
 type PlaylistFormProps = {
   trigger: ReactElement
+  /** Given when editing; the cover can only be changed on a playlist that exists. */
   initial?: PlaylistFormValues
+  /** The playlist has its own cover, so it can be replaced or removed. */
+  hasCover?: boolean
   submitLabel?: string
   /** Awaited: the dialog only closes when saving succeeded. */
   onSubmit: (values: PlaylistFormValues) => void | Promise<void>
@@ -27,6 +34,7 @@ type PlaylistFormProps = {
 export function PlaylistForm({
   trigger,
   initial,
+  hasCover = false,
   submitLabel = "Save",
   onSubmit,
 }: PlaylistFormProps) {
@@ -35,6 +43,7 @@ export function PlaylistForm({
     initial ?? { name: "" }
   )
   const [saving, setSaving] = useState(false)
+  const coverRef = useRef<HTMLInputElement>(null)
   const isValid = values.name.trim().length > 0
 
   function handleOpenChange(next: boolean) {
@@ -51,13 +60,30 @@ export function PlaylistForm({
 
     setSaving(true)
     try {
-      await onSubmit({ name: values.name.trim() })
+      await onSubmit({ ...values, name: values.name.trim() })
       setOpen(false)
     } catch (cause) {
       notify.error(cause instanceof Error ? cause.message : "Could not save the playlist")
     } finally {
       setSaving(false)
     }
+  }
+
+  const { cover } = values
+  const setCover = (next: File | null | undefined) =>
+    setValues((prev) => ({ ...prev, cover: next }))
+
+  function chooseCover(input: HTMLInputElement) {
+    const file = input.files?.[0]
+    input.value = ""
+    if (!file) return
+
+    const error = coverFileError(file)
+    if (error) {
+      notify.error(error)
+      return
+    }
+    setCover(file)
   }
 
   return (
@@ -80,6 +106,66 @@ export function PlaylistForm({
               onChange={(event) => setValues((prev) => ({ ...prev, name: event.target.value }))}
             />
           </Field>
+
+          {initial ? (
+            <Field>
+              <FieldLabel htmlFor="playlist-cover">Cover image</FieldLabel>
+              <input
+                id="playlist-cover"
+                ref={coverRef}
+                type="file"
+                accept={COVER_ACCEPT}
+                className="hidden"
+                onChange={(event) => chooseCover(event.currentTarget)}
+              />
+              <div className="flex min-w-0 items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => coverRef.current?.click()}
+                >
+                  <ImagePlus />
+                  {cover ? "Change cover" : hasCover ? "Replace cover" : "Add cover"}
+                </Button>
+                <span
+                  className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                  title={cover?.name}
+                >
+                  {cover
+                    ? cover.name
+                    : cover === null
+                      ? "The cover will be removed"
+                      : hasCover
+                        ? "Leave empty to keep the current cover"
+                        : "Made from the covers of its tracks"}
+                </span>
+                {cover ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Discard the chosen cover"
+                    disabled={saving}
+                    onClick={() => setCover(undefined)}
+                  >
+                    <Undo2 />
+                  </Button>
+                ) : hasCover ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={cover === null ? "Keep the current cover" : "Remove the cover"}
+                    disabled={saving}
+                    onClick={() => setCover(cover === null ? undefined : null)}
+                  >
+                    {cover === null ? <Undo2 /> : <Trash2 />}
+                  </Button>
+                ) : null}
+              </div>
+            </Field>
+          ) : null}
 
           <DialogFooter>
             <Button

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { getAudioCover, mediaUrl } from "@/api/audio"
+import { getPlaylistCover } from "@/api/playlists"
 import {
   readCachedCover,
   removeCachedCover,
@@ -19,9 +20,23 @@ const objectUrls = new Map<string, { version: number; url: string }>()
  * 3. version mismatch -> fetch the signed URL + blob and refresh the cache.
  */
 export type CoverSource = {
+  /** Audio id, or `playlistCoverId(...)` for a playlist's own cover. */
   id: string
   coverVersion?: number | null
   coverUrl?: string
+}
+
+const PLAYLIST_PREFIX = "playlist:"
+
+/** Playlist covers share the audio covers' cache; the prefix keeps the two apart. */
+export function playlistCoverId(playlistId: string) {
+  return PLAYLIST_PREFIX + playlistId
+}
+
+function requestCover(id: string) {
+  return id.startsWith(PLAYLIST_PREFIX)
+    ? getPlaylistCover(id.slice(PLAYLIST_PREFIX.length))
+    : getAudioCover(id)
 }
 
 export async function resolveCoverUrl(audio: CoverSource): Promise<string | undefined> {
@@ -37,7 +52,7 @@ export async function resolveCoverUrl(audio: CoverSource): Promise<string | unde
     return objectUrlFor(audio.id, version, cached.blob)
   }
 
-  const cover = await getAudioCover(audio.id).catch(() => null)
+  const cover = await requestCover(audio.id).catch(() => null)
   if (!cover?.signedUrl) {
     // API hiccup: keep showing the previous cover if there is one.
     return cached ? objectUrlFor(audio.id, cached.coverVersion, cached.blob) : undefined
@@ -93,7 +108,7 @@ export function releaseCoverUrl(audioId: string) {
   objectUrls.delete(audioId)
 }
 
-/** Audio deleted: drop the object URL and the cached blob. */
+/** Audio or playlist cover deleted: drop the object URL and the cached blob. */
 export async function forgetCover(audioId: string) {
   releaseCoverUrl(audioId)
   await removeCachedCover(audioId)

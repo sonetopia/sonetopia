@@ -30,17 +30,19 @@ import {
   deleteAudioLyricsFile,
   deleteAudioCover,
 } from "@/api/audio"
-import { forgetCover } from "@/lib/covers"
+import { forgetCover, playlistCoverId } from "@/lib/covers"
 import { useAuth } from "@/lib/auth"
 import {
   addPlaylistAudio,
   createPlaylist as createPlaylistRequest,
   deletePlaylist as deletePlaylistRequest,
+  deletePlaylistCover,
   listPlaylistAudio,
   listPlaylists,
   movePlaylistAudio,
   removePlaylistAudio,
   updatePlaylist as updatePlaylistRequest,
+  uploadPlaylistCover,
   type PlaylistResponse,
 } from "@/api/playlists"
 
@@ -79,6 +81,8 @@ export type Playlist = {
   name: string
   trackIds: string[]
   createdAt: string
+  /** Set only when the playlist has its own cover instead of the collage. */
+  coverVersion?: number
 }
 
 export const AUDIO_KINDS: Record<
@@ -173,7 +177,13 @@ function trackFromDetail(audio: AudioResponse): Track {
 }
 
 function toPlaylist(row: PlaylistResponse, trackIds: string[]): Playlist {
-  return { id: row.id, name: row.title, trackIds, createdAt: row.createdAt }
+  return {
+    id: row.id,
+    name: row.title,
+    trackIds,
+    createdAt: row.createdAt,
+    coverVersion: row.coverVersion ?? undefined,
+  }
 }
 
 async function playlistTrackIds(playlistId: string) {
@@ -218,7 +228,8 @@ type LibraryValue = {
   setTrackLyricsFile: (id: string, file: File | null) => Promise<void>
   updateTrack: (id: string, input: UpdateAudioInput) => Promise<void>
   createPlaylist: (input: { name: string }) => Promise<Playlist>
-  updatePlaylist: (id: string, patch: { name?: string }) => Promise<void>
+  /** A null `cover` removes the playlist's own cover; leaving it out changes nothing. */
+  updatePlaylist: (id: string, patch: { name?: string; cover?: File | null }) => Promise<void>
   deletePlaylist: (id: string) => Promise<void>
   addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<void>
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>
@@ -382,15 +393,30 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updatePlaylist = useCallback<LibraryValue["updatePlaylist"]>(async (id, patch) => {
-    if (patch.name === undefined) return
-    const updated = await updatePlaylistRequest(id, patch.name.trim())
-    setPlaylists((prev) =>
-      prev.map((playlist) => (playlist.id === id ? { ...playlist, name: updated.title } : playlist))
-    )
+    if (patch.name !== undefined) {
+      const updated = await updatePlaylistRequest(id, patch.name.trim())
+      setPlaylists((prev) =>
+        prev.map((playlist) => (playlist.id === id ? { ...playlist, name: updated.title } : playlist))
+      )
+    }
+    if (patch.cover !== undefined) {
+      const updated = patch.cover
+        ? await uploadPlaylistCover(id, patch.cover)
+        : await deletePlaylistCover(id)
+      if (!patch.cover) await forgetCover(playlistCoverId(id))
+      setPlaylists((prev) =>
+        prev.map((playlist) =>
+          playlist.id === id
+            ? { ...playlist, coverVersion: updated.coverVersion ?? undefined }
+            : playlist
+        )
+      )
+    }
   }, [])
 
   const deletePlaylist = useCallback(async (id: string) => {
     await deletePlaylistRequest(id)
+    await forgetCover(playlistCoverId(id))
     setPlaylists((prev) => prev.filter((playlist) => playlist.id !== id))
   }, [])
 

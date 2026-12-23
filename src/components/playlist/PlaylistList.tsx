@@ -18,43 +18,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { PlaylistCover } from "@/components/playlist/PlaylistCover"
 import { PlaylistDeleteDialog } from "@/components/playlist/PlaylistDeleteDialog"
-import { AudioCover, EmptyState } from "@/components/shared"
+import { EmptyState } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
-import { formatTotalDuration, useLibrary, type Playlist, type Track } from "@/lib/library"
-
-/** Fills its box edge to edge: single cover, 2x2 collage, or a placeholder. */
-function PlaylistCover({ tracks }: { tracks: Track[] }) {
-  if (tracks.length === 0) {
-    return (
-      <span className="grid size-full place-items-center bg-muted text-muted-foreground">
-        <ListMusic className="size-6" />
-      </span>
-    )
-  }
-
-  if (tracks.length === 1) {
-    return <AudioCover track={tracks[0]} className="size-full rounded-none" />
-  }
-
-  if (tracks.length === 2) {
-    return (
-      <span className="grid size-full grid-cols-2 grid-rows-1 gap-px bg-muted">
-        {tracks.slice(0, 2).map((track) => (
-          <AudioCover key={track.id} track={track} className="size-full rounded-none" />
-        ))}
-      </span>
-    )
-  }
-
-  return (
-    <span className="grid size-full grid-cols-2 grid-rows-2 gap-px bg-muted">
-      {tracks.slice(0, 4).map((track) => (
-        <AudioCover key={track.id} track={track} className="size-full rounded-none" />
-      ))}
-    </span>
-  )
-}
+import { formatTotalDuration, useLibrary, type Playlist } from "@/lib/library"
 
 type PlaylistListProps = {
   playlists: Playlist[]
@@ -96,7 +64,7 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
           >
             <CardHeader className="relative block aspect-[3/2] p-0">
               <div className="absolute inset-0">
-                <PlaylistCover tracks={tracks} />
+                <PlaylistCover playlist={playlist} tracks={tracks} />
               </div>
               <CardAction className="absolute top-2 right-2 z-10">
                 <DropdownMenu>

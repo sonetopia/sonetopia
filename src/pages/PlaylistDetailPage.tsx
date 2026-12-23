@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/popover"
 import { AudioCover, EmptyState, PageHeader } from "@/components/shared"
 import { TrackList } from "@/components/track/TrackList"
+import { PlaylistCover } from "@/components/playlist/PlaylistCover"
 import { PlaylistDeleteDialog } from "@/components/playlist/PlaylistDeleteDialog"
 import { PlaylistForm } from "@/components/playlist/PlaylistForm"
 import { usePlayer } from "@/components/player/PlayerProvider"
@@ -139,6 +140,7 @@ export function PlaylistDetailPage() {
       <PageHeader title={playlist.name}>
         <PlaylistForm
           initial={{ name: playlist.name }}
+          hasCover={Boolean(playlist.coverVersion)}
           onSubmit={(values) => updatePlaylist(playlist.id, values)}
           trigger={
             <Button variant="outline" size="sm">
@@ -155,9 +157,9 @@ export function PlaylistDetailPage() {
 
       <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 items-center gap-3 sm:flex-1">
-          <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
-            <ListMusic className="size-5" />
-          </span>
+          <div className="size-14 shrink-0 overflow-hidden rounded-xl">
+            <PlaylistCover playlist={playlist} tracks={playlistTracks} />
+          </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {playlistTracks.length} tracks · {formatTotalDuration(playlistTracks)}

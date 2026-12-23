@@ -3,8 +3,18 @@ import { request } from "@/api/client"
 export type PlaylistResponse = {
   id: string
   title: string
+  /** Null when the playlist has no cover of its own. */
+  coverVersion: number | null
   createdAt: string
   updatedAt: string
+}
+
+export type PlaylistCoverResponse = {
+  id: string
+  mimeType: string | null
+  fileSize: number | null
+  coverVersion: number | null
+  signedUrl: string | null
 }
 
 export type PlaylistAudioResponse = {
@@ -38,6 +48,31 @@ export async function updatePlaylist(id: string, title: string) {
 
 export async function deletePlaylist(id: string) {
   await request<unknown>(`/playlists/${encodeURIComponent(id)}`, { method: "DELETE" })
+}
+
+export async function getPlaylistCover(id: string) {
+  const data = await request<PlaylistCoverResponse>(`/playlists/${encodeURIComponent(id)}/cover`)
+  if (!data) throw new Error(`Cover for playlist ${id} not found`)
+  return data
+}
+
+export async function uploadPlaylistCover(id: string, cover: File) {
+  const form = new FormData()
+  form.append("imageCover", cover)
+  const updated = await request<PlaylistResponse>(`/playlists/${encodeURIComponent(id)}/cover`, {
+    method: "PUT",
+    body: form,
+  })
+  if (!updated) throw new Error("Could not save the playlist cover")
+  return updated
+}
+
+export async function deletePlaylistCover(id: string) {
+  const updated = await request<PlaylistResponse>(`/playlists/${encodeURIComponent(id)}/cover`, {
+    method: "DELETE",
+  })
+  if (!updated) throw new Error("Could not remove the playlist cover")
+  return updated
 }
 
 /** Playlist audio, ordered by the 0-based `position` the API assigns on add. */
