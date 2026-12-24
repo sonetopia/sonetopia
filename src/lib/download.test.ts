@@ -12,6 +12,7 @@ import {
 describe("extensionForMime", () => {
   it("maps the supported audio and cover types", () => {
     expect(extensionForMime("audio/mpeg", "bin")).toBe("mp3")
+    expect(extensionForMime("audio/mp4", "bin")).toBe("m4a")
     expect(extensionForMime("audio/wav", "bin")).toBe("wav")
     expect(extensionForMime("image/jpeg", "bin")).toBe("jpg")
     expect(extensionForMime("image/webp", "bin")).toBe("webp")

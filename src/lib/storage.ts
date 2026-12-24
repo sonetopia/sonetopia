@@ -12,11 +12,20 @@ export const MAX_COVER_BYTES = 1 * 1024 * 1024
 
 export const MAX_LYRICS_BYTES = 256 * 1024
 
-export const AUDIO_ACCEPT = ".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg"
+export const AUDIO_ACCEPT =
+  ".mp3,.m4a,.wav,.ogg,audio/mpeg,audio/mp4,audio/x-m4a,audio/m4a,audio/wav,audio/ogg"
 export const COVER_ACCEPT = ".jpg,.jpeg,.jfif,.png,.webp,image/jpeg,image/png,image/webp"
 
-const AUDIO_MIME_TYPES = new Set(["audio/mpeg", "audio/wav", "audio/ogg"])
-const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "ogg"])
+const AUDIO_MIME_TYPES = new Set([
+  "audio/mpeg",
+  // browsers do not agree on the name of .m4a
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/wav",
+  "audio/ogg",
+])
+const AUDIO_EXTENSIONS = new Set(["mp3", "m4a", "wav", "ogg"])
 const COVER_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const COVER_EXTENSIONS = new Set(["jpg", "jpeg", "jfif", "png", "webp"])
 
@@ -45,7 +54,7 @@ export function audioFileError(file: File) {
     !AUDIO_MIME_TYPES.has(file.type.toLowerCase()) ||
     !AUDIO_EXTENSIONS.has(extensionOf(file.name))
   ) {
-    return `${file.name} - use an MP3, WAV, or OGG audio file`
+    return `${file.name} - use an MP3, M4A, WAV, or OGG audio file`
   }
   if (file.size > MAX_AUDIO_BYTES) return `${file.name} - larger than 100 MB`
   return null

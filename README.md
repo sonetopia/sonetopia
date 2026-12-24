@@ -9,7 +9,7 @@ This is the frontend. The backend lives in [`sonetopia-api`](../sonetopia-api).
 
 ## Features
 
-- **Library:** upload MP3/WAV/OGG (up to 100 MB each) with title, artist, album, year, type and cover, or import from YouTube Music, YouTube, SoundCloud and more by searching or pasting a link
+- **Library:** upload MP3/M4A/WAV/OGG (up to 100 MB each) with title, artist, album, year, type and cover, or import from YouTube Music, YouTube, SoundCloud and more by searching or pasting a link
 - **Playlists, queue and player:** your own playlist covers (or a collage of the tracks' covers), shuffle, repeat, drag to reorder, a sleep timer, and a full-screen player (double-tap left or right of the cover to seek 10 seconds)
 - **Lyrics:** found automatically on [LRCLIB](https://lrclib.net) by title, artist and duration, or chosen by hand. You can also write or correct them in the app, marking the time of each line while the song plays, or upload your own `.lrc` (synced) or `.txt` file. Your own lyrics win over LRCLIB
 - **Animated lyrics:** several themes (including a code editor, the same code filmed by a moving camera, and a chat), with a stage view for full screen

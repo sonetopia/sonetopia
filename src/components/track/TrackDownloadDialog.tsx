@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import { Download, LoaderCircle } from "lucide-react"
 import {
   getAudio,
@@ -20,11 +20,13 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { notify } from "@/components/ui/notification-toast"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { fetchCoverBlob } from "@/lib/covers"
 import {
   downloadBaseName,
   extensionForMime,
   lyricsExport,
+  mp3Size,
   saveBlob,
   zipFiles,
 } from "@/lib/download"
@@ -34,6 +36,8 @@ import { formatBytes } from "@/lib/storage"
 
 type FileKey = "audio" | "cover" | "lyrics"
 
+type AudioFormat = "mp3" | "original"
+
 type Item = { name: string; blob: Blob }
 
 type TrackDownloadDialogProps = {
@@ -41,6 +45,11 @@ type TrackDownloadDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
+
+const AUDIO_FORMATS = [
+  { value: "mp3", label: "MP3" },
+  { value: "original", label: "M4A (original)" },
+] as const
 
 /** Which of the track's files exist; the audio always does. */
 function availableFiles(track: Track): FileKey[] {
@@ -50,13 +59,25 @@ function availableFiles(track: Track): FileKey[] {
   return files
 }
 
-async function audioItem(track: Track, base: string): Promise<Item> {
+/**
+ * Only an M4A has a choice of format: it plays in phones and browsers, but older players and car stereos
+ * often read nothing but MP3. Other files are downloaded as they are.
+ */
+function offersMp3(audio: AudioResponse | null) {
+  return extensionForMime(audio?.mimeType, "") === "m4a"
+}
+
+async function audioItem(track: Track, base: string, format: AudioFormat): Promise<Item> {
   const audio = await getAudio(track.id)
   const url = mediaUrl(audio.signedUrl)
   if (!url) throw new Error("Could not resolve the audio URL")
-  const response = await fetch(url)
-  if (!response.ok) throw new Error("Could not download the audio")
+  const asMp3 = format === "mp3" && offersMp3(audio)
+  const response = await fetch(asMp3 ? `${url}&format=mp3` : url)
+  if (!response.ok) {
+    throw new Error(asMp3 ? "Could not convert the audio to MP3" : "Could not download the audio")
+  }
   const blob = await response.blob()
+  if (asMp3) return { name: `${base}.mp3`, blob }
   return { name: `${base}.${extensionForMime(audio.mimeType ?? blob.type, "mp3")}`, blob }
 }
 
@@ -105,9 +126,10 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [audio, setAudio] = useState<AudioResponse | null>(null)
   const [cover, setCover] = useState<AudioCoverResponse | null>(null)
+  const [format, setFormat] = useState<AudioFormat>("mp3")
   const hasCover = files.includes("cover")
 
-  // only for the sizes shown next to each file
+  // for the sizes shown next to each file, and to know if there is a format to choose
   useEffect(() => {
     let stale = false
     void getAudio(track.id)
@@ -123,11 +145,14 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
     }
   }, [track.id, hasCover])
 
+  const asMp3 = format === "mp3" && offersMp3(audio)
+  const audioSize = asMp3 ? audio?.duration != null && mp3Size(audio.duration) : audio?.fileSize
+
   const rows: { key: FileKey; label: string; detail: string }[] = [
     {
       key: "audio",
       label: "Audio",
-      detail: [extensionForMime(audio?.mimeType, "").toUpperCase(), audio?.fileSize != null && formatBytes(audio.fileSize)]
+      detail: [asMp3 ? "MP3" : extensionForMime(audio?.mimeType, "").toUpperCase(), audioSize && formatBytes(audioSize)]
         .filter(Boolean)
         .join(" · "),
     },
@@ -161,7 +186,7 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
       const items: Item[] = []
       let missingLyrics = false
       // one after another: each of them is a request the server has to authorize
-      if (selected.has("audio")) items.push(await audioItem(track, base))
+      if (selected.has("audio")) items.push(await audioItem(track, base, format))
       if (selected.has("cover")) items.push(await coverItem(track, base))
       if (selected.has("lyrics")) {
         const lyrics = await lyricsItem(track, base)
@@ -198,21 +223,30 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
           .map((row) => {
             const id = `download-${track.id}-${row.key}`
             return (
-              <div
-                key={row.key}
-                className="relative flex items-center gap-3 rounded-lg border px-3 py-2.5 has-data-checked:border-primary/50 has-data-checked:bg-accent/40"
-              >
-                <Checkbox
-                  id={id}
-                  checked={selected.has(row.key)}
-                  disabled={busy}
-                  onCheckedChange={(checked) => toggle(row.key, checked === true)}
-                />
-                <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer justify-between gap-3 font-normal after:absolute after:inset-0">
-                  <span className="font-medium">{row.label}</span>
-                  <span className="truncate text-xs text-muted-foreground">{row.detail}</span>
-                </Label>
-              </div>
+              <Fragment key={row.key}>
+                <div className="relative flex items-center gap-3 rounded-lg border px-3 py-2.5 has-data-checked:border-primary/50 has-data-checked:bg-accent/40">
+                  <Checkbox
+                    id={id}
+                    checked={selected.has(row.key)}
+                    disabled={busy}
+                    onCheckedChange={(checked) => toggle(row.key, checked === true)}
+                  />
+                  <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer justify-between gap-3 font-normal after:absolute after:inset-0">
+                    <span className="font-medium">{row.label}</span>
+                    <span className="truncate text-xs text-muted-foreground">{row.detail}</span>
+                  </Label>
+                </div>
+                {row.key === "audio" && selected.has("audio") && offersMp3(audio) ? (
+                  <SegmentedControl
+                    aria-label="Audio format"
+                    value={format}
+                    onValueChange={setFormat}
+                    options={AUDIO_FORMATS}
+                    disabled={busy}
+                    className="flex w-full"
+                  />
+                ) : null}
+              </Fragment>
             )
           })}
         {count > 1 ? (

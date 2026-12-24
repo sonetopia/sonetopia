@@ -6,6 +6,7 @@ export type DownloadFile = { name: string; data: Uint8Array }
 const MIME_EXTENSIONS: Record<string, string> = {
   "audio/mpeg": "mp3",
   "audio/mp3": "mp3",
+  "audio/mp4": "m4a",
   "audio/wav": "wav",
   "audio/x-wav": "wav",
   "audio/wave": "wav",
@@ -19,6 +20,11 @@ const MIME_EXTENSIONS: Record<string, string> = {
 export function extensionForMime(mimeType: string | null | undefined, fallback: string) {
   const type = mimeType?.split(";")[0].trim().toLowerCase() ?? ""
   return MIME_EXTENSIONS[type] ?? fallback
+}
+
+/** What the server's MP3 conversion (192 kbps) of an audio will weigh, in bytes. */
+export function mp3Size(seconds: number) {
+  return (seconds * 192_000) / 8
 }
 
 /** Strips characters that no common file system accepts in a name. */
