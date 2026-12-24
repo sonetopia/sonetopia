@@ -1,4 +1,5 @@
 import { ANIMATED_THEMES, type AnimatedThemeId } from "@/lib/animated-lyrics"
+import { loadCinematicFonts } from "@/lib/cinematic/paint"
 import { PAINTING } from "@/lib/winning-son-painting"
 import { activeLineIndex } from "@/lib/lyrics"
 import {
@@ -15,6 +16,7 @@ import {
   type FrameInput,
 } from "@/lib/video-export/frame-kit"
 import { drawChat } from "@/lib/video-export/theme-chat"
+import { drawCinematic } from "@/lib/video-export/theme-cinematic"
 import { drawCode } from "@/lib/video-export/theme-code"
 import { drawDistorted } from "@/lib/video-export/theme-distorted"
 import { drawKinetic } from "@/lib/video-export/theme-kinetic"
@@ -29,10 +31,14 @@ export type ExportThemeId = AnimatedThemeId
 const ART_DROP = 80
 const INK = "#0d0d0f"
 
-/** Canvas draws with a fallback font unless the face has been loaded first. */
-export async function loadFrameFonts() {
-  await Promise.all(
-    [
+/**
+ * Canvas draws with a fallback font unless the face has been loaded first. `text` is what the
+ * video will show.
+ */
+export async function loadFrameFonts(text: string) {
+  await Promise.all([
+    loadCinematicFonts(text),
+    ...[
       `800 34px ${DOODLE}`,
       `600 56px ${SANS}`,
       `500 30px ${SANS}`,
@@ -40,8 +46,8 @@ export async function loadFrameFonts() {
       `500 22px ${MONO}`,
       `700 14px ${MONO}`,
       `400 34px ${VT}`,
-    ].map((font) => document.fonts.load(font).catch(() => []))
-  )
+    ].map((font) => document.fonts.load(font).catch(() => [])),
+  ])
 }
 
 /** Draws on the 720×1280 grid, scaled to whatever size the canvas is. */
@@ -57,6 +63,9 @@ export function drawFrame(ctx: CanvasRenderingContext2D, input: FrameInput) {
       break
     case "code":
       drawCode(ctx, input)
+      break
+    case "cinematic":
+      drawCinematic(ctx, input)
       break
     case "distorted":
       drawDistorted(ctx, input)

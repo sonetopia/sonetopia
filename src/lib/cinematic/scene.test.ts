@@ -1,0 +1,234 @@
+import { describe, expect, it } from "vitest"
+import {
+  CHAR_WIDTH,
+  ROW_HEIGHT,
+  buildScene,
+  cameraAt,
+  columnsFor,
+  projection,
+  type Scene,
+} from "@/lib/cinematic/scene"
+
+const meta = { title: "Senja", artist: "Malam", duration: 60 }
+const lyrics = [
+  { time: 6, text: "Senja turun pelan di ujung jalan" },
+  { time: 10, text: "Lampu kota mulai bernyanyi" },
+  { time: 10.4, text: "Kau dan aku" },
+  { time: 14, text: "" },
+  { time: 26, text: "Every little thing that you said to me when the lights went out in the city" },
+  { time: 32, text: "夜に駆ける" },
+]
+const view = { width: 720, height: 1280 }
+const textOf = (scene: Scene) =>
+  scene.lines.map((line) => line.glyphs.map((glyph) => glyph.ch).join("")).join("\n")
+const beatAt = (scene: Scene, time: number) => scene.beats.findIndex((beat) => beat.at === time)
+
+describe("buildScene", () => {
+  it("breaks long statements to fit, without losing a letter", () => {
+    const wide = buildScene(lyrics, meta, 200)
+    const narrow = buildScene(lyrics, meta, 22)
+    const letters = (scene: Scene) => textOf(scene).replace(/\s/g, "")
+    expect(letters(narrow)).toBe(letters(wide))
+    expect(narrow.lines.length).toBeGreaterThan(wide.lines.length)
+    for (const { glyphs } of narrow.lines) {
+      const last = glyphs[glyphs.length - 1]
+      if (last) expect(last.col).toBeLessThan(22)
+    }
+    // a chain of calls is broken before a dot, the way a formatter does it
+    expect(textOf(narrow)).toMatch(/\n\.thatYou\(said\)/)
+  })
+
+  it("cuts a Japanese line only when it does not fit on a row of its own", () => {
+    const rowsOf = (text: string) =>
+      textOf(buildScene([{ time: 1, text }], meta, 20)).split("\n").filter((row) => /[夜に駆ける]/.test(row))
+    expect(rowsOf("夜に駆ける")).toEqual(['"夜に駆ける";'])
+    expect(rowsOf("夜に駆ける".repeat(4)).length).toBeGreaterThan(2)
+  })
+
+  it("gives a very long word somewhere to go", () => {
+    const scene = buildScene([{ time: 1, text: "a".repeat(80) }], meta, 22)
+    expect(textOf(scene).replace(/[^a]/g, "").length).toBeGreaterThanOrEqual(80)
+  })
+
+  it("shows every word while its own line is sung, in order", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    const beat = scene.beats[beatAt(scene, 6)]
+    const glyphs = scene.lines.flatMap((line) => line.glyphs).filter((glyph) => glyph.at >= 6 && glyph.at < 9.5)
+    expect(glyphs[0].at).toBe(6)
+    expect(beat.typedTo).toBeLessThan(10)
+    glyphs.reduce((previous, glyph) => {
+      if (glyph.ch !== " ") expect(glyph.at).toBeGreaterThanOrEqual(previous - 0.15)
+      return glyph.at
+    }, 6)
+  })
+
+  it("has the title written before the singing starts", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    expect(scene.beats[0].kind).toBe("intro")
+    expect(scene.beats[0].typedTo).toBeLessThan(6)
+    // and at once when there is no time for it
+    const abrupt = buildScene([{ time: 0, text: "one" }], meta, 40)
+    expect(abrupt.beats[0].typedTo).toBeLessThanOrEqual(0.15)
+  })
+
+  it("ends in the terminal, after the last word", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    const outro = scene.beats[scene.beats.length - 1]
+    const lastLine = scene.beats[scene.beats.length - 2]
+    expect(outro.kind).toBe("outro")
+    expect(outro.at).toBeGreaterThan(lastLine.typedTo)
+    const text = scene.terminal.map((line) => line.glyphs.map((glyph) => glyph.ch).join("")).join("\n")
+    expect(text).toContain("node senja.js")
+    expect(text).toContain("5 lines in 1m 00s")
+  })
+
+  it("looks back at the code first when the music goes on, and is not done before the song", () => {
+    const short = buildScene(lyrics, { ...meta, duration: 40 }, 40)
+    expect(short.beats.slice(-2).map((beat) => beat.kind)).toEqual(["line", "outro"])
+    const long = buildScene(lyrics, { ...meta, duration: 95 }, 40)
+    expect(long.beats.slice(-3).map((beat) => beat.kind)).toEqual(["line", "pause", "outro"])
+    expect(long.beats[long.beats.length - 1].at).toBeCloseTo(85)
+    const done = long.terminal[long.terminal.length - 1].glyphs[0]
+    expect(done.ch).toBe("✓")
+    expect(done.at).toBeCloseTo(92.6)
+  })
+
+  it("films a repeated line the same way, but never twice in a row", () => {
+    const scene = buildScene(
+      ["one two", "three four", "one two", "one two"].map((text, index) => ({ time: 5 + index * 3, text })),
+      meta,
+      40
+    )
+    const [first, , third, fourth] = scene.beats.filter((beat) => beat.kind === "line")
+    expect(third.shot).toBe(first.shot)
+    expect(fourth.shot).not.toBe(third.shot)
+  })
+
+  it("copes with a song without lines", () => {
+    const scene = buildScene([], meta, 40)
+    expect(scene.beats.map((beat) => beat.kind)).toEqual(["intro"])
+    expect(Number.isFinite(cameraAt(scene, view, 10).scale)).toBe(true)
+  })
+})
+
+describe("cameraAt", () => {
+  it("never jumps, not even between lines that follow at once", () => {
+    const scene = buildScene(lyrics, meta, columnsFor(view.width, view.height))
+    let previous = cameraAt(scene, view, 0)
+    for (let time = 1 / 60; time < 45; time += 1 / 60) {
+      const camera = cameraAt(scene, view, time)
+      for (const key of ["x", "y", "scale", "yaw", "pitch", "roll", "lampX", "lampY"] as const) {
+        expect(Number.isFinite(camera[key])).toBe(true)
+      }
+      // 0.4 s between two lines: quick, but still a move and not a cut
+      expect(Math.abs(camera.y - previous.y)).toBeLessThan(2.5)
+      expect(Math.abs(camera.yaw - previous.yaw)).toBeLessThan(0.12)
+      expect(Math.abs(Math.log(camera.scale / previous.scale))).toBeLessThan(0.15)
+      previous = camera
+    }
+  })
+
+  it("is on its way before a line starts and there soon after", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    const index = beatAt(scene, 6)
+    expect(cameraAt(scene, view, 5.7).beat).toBe(index)
+    expect(cameraAt(scene, view, 5.7).arrival).toBeLessThan(0.2)
+    expect(cameraAt(scene, view, 6).arrival).toBeGreaterThan(0.25)
+    expect(cameraAt(scene, view, 6.5).arrival).toBe(1)
+  })
+
+  it("keeps a whole statement in the picture", () => {
+    for (const size of [{ width: 1100, height: 700 }, { width: 1500, height: 670 }, { width: 640, height: 600 }]) {
+      const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
+      const out = new Float64Array(6)
+      for (const beat of scene.beats) {
+        const time = beat.kind === "intro" ? 3 : beat.typedTo
+        const { at } = projection(cameraAt(scene, size, time), size)
+        for (const [x, y] of [
+          [beat.left, beat.top],
+          [beat.right, beat.top],
+          [beat.left, beat.bottom],
+          [beat.right, beat.bottom],
+        ]) {
+          expect(at(x, y, 0, out)).toBe(true)
+          expect(out[4]).toBeGreaterThan(-size.width * 0.02)
+          expect(out[4]).toBeLessThan(size.width * 1.02)
+          expect(out[5]).toBeGreaterThan(0)
+          expect(out[5]).toBeLessThan(size.height)
+        }
+      }
+    }
+  })
+
+  it("follows a line that is wider than a phone instead of breaking it", () => {
+    for (const size of [view, { width: 390, height: 552 }, { width: 320, height: 460 }]) {
+      const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
+      // one row per lyric, and none of them a continuation
+      expect(scene.lines.every((line) => line.number !== null)).toBe(true)
+      const out = new Float64Array(6)
+      for (const beat of scene.beats.filter((item) => item.kind === "line")) {
+        const row = scene.lines[Math.round(beat.top / ROW_HEIGHT)]
+        const next = scene.beats[scene.beats.indexOf(beat) + 1]
+        for (let time = beat.at; time < Math.min(beat.typedTo + 1, next.at - next.lead); time += 0.05) {
+          const shown = row.glyphs.filter((glyph) => glyph.at <= time)
+          const caret = (shown[shown.length - 1].col + 1) * CHAR_WIDTH
+          const camera = cameraAt(scene, size, time)
+          if (camera.arrival < 1) continue
+          projection(camera, size).at(caret, (beat.top + beat.bottom) / 2, 0, out)
+          expect(out[4]).toBeGreaterThan(0)
+          expect(out[4]).toBeLessThan(size.width)
+        }
+        // letters a phone can show: some twenty across, not a whole statement shrunk to fit
+        expect(cameraAt(scene, size, beat.typedTo).scale).toBeGreaterThan(size.width / 15)
+      }
+    }
+  })
+
+  it("keeps the whole terminal in the picture on a phone", () => {
+    const size = { width: 390, height: 552 }
+    const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
+    const outro = scene.beats[scene.beats.length - 1]
+    const { at } = projection(cameraAt(scene, size, outro.typedTo), size)
+    const out = new Float64Array(6)
+    for (const x of [outro.left, outro.right]) {
+      at(x, outro.top, 0, out)
+      expect(out[4]).toBeGreaterThan(0)
+      expect(out[4]).toBeLessThan(size.width)
+    }
+  })
+
+  it("stays straight for people who want less motion", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    for (const time of [1, 6.1, 11, 27, 40]) {
+      const camera = cameraAt(scene, view, time, true)
+      expect([camera.yaw, camera.pitch, camera.roll]).toEqual([0, 0, 0])
+    }
+  })
+})
+
+describe("projection", () => {
+  const camera = { x: 3, y: 4, scale: 50, yaw: 0, pitch: 0, roll: 0, lampX: 0, lampY: 0, focus: 1, beat: 0, arrival: 1 }
+  const out = new Float64Array(6)
+
+  it("is a plain scale when looked at straight", () => {
+    projection(camera, view).at(3 + CHAR_WIDTH, 4 + ROW_HEIGHT, 0, out)
+    expect([...out].map((value) => Math.round(value * 100) / 100)).toEqual([50, 0, 0, 50, 390, 717.5])
+  })
+
+  it("has the slant of the real perspective at every point", () => {
+    const { at } = projection({ ...camera, yaw: 0.4, pitch: -0.3, roll: 0.1 }, view)
+    const step = 1e-4
+    const near = new Float64Array(6)
+    at(6, 2, 0.5, out)
+    at(6 + step, 2, 0.5, near)
+    expect((near[4] - out[4]) / step).toBeCloseTo(out[0], 1)
+    expect((near[5] - out[5]) / step).toBeCloseTo(out[1], 1)
+    at(6, 2 + step, 0.5, near)
+    expect((near[4] - out[4]) / step).toBeCloseTo(out[2], 1)
+    expect((near[5] - out[5]) / step).toBeCloseTo(out[3], 1)
+  })
+
+  it("does not draw what is behind the camera", () => {
+    expect(projection(camera, view).at(3, 4, -1000, out)).toBe(false)
+  })
+})

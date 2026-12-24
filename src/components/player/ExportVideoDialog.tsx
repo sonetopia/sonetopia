@@ -245,14 +245,14 @@ function ExportBody({
       loadImage(winningSonArt),
       loadImage("/favicon.svg"),
       loadImage(coverUrl),
-      loadFrameFonts(),
+      loadFrameFonts(`${track.title}${track.artist}${lines.map((line) => line.text).join("")}`),
     ]).then(([art, logo, cover]) => {
       if (!stale) setAssets({ art, logo, cover })
     })
     return () => {
       stale = true
     }
-  }, [coverUrl])
+  }, [coverUrl, lines, track.title, track.artist])
 
   const frame = (time: number, canvas = canvasRef.current) => {
     const ctx = canvas?.getContext("2d")

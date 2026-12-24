@@ -7,6 +7,7 @@ import type { LyricLine } from "@/lib/lyrics"
 import type { Track } from "@/lib/library"
 import { formatDuration } from "@/lib/library"
 import { useCoverUrl } from "@/lib/covers"
+import { CinematicTheme } from "@/components/player/animated-lyrics/cinematic"
 import {
   buildCodeDocument,
   codeRowForLine,
@@ -1123,6 +1124,8 @@ export function AnimatedLyricsStage({
       return <WinningSonTheme {...props} />
     case "code":
       return <CodeTheme {...props} />
+    case "cinematic":
+      return <CinematicTheme {...props} />
     case "distorted":
       return <DistortedTheme {...props} />
     case "chat":

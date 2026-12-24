@@ -3,6 +3,7 @@ import type { LyricLine } from "@/lib/lyrics"
 export type AnimatedThemeId =
   | "winning-son"
   | "code"
+  | "cinematic"
   | "distorted"
   | "chat"
   | "kinetic"
@@ -18,6 +19,7 @@ export type AnimatedThemeMeta = {
 export const ANIMATED_THEMES: readonly AnimatedThemeMeta[] = [
   { id: "winning-son", label: "Are ya winning son?", continuous: false },
   { id: "code", label: "Code", continuous: true },
+  { id: "cinematic", label: "Cinematic Code", continuous: true },
   { id: "distorted", label: "Distorted", continuous: true },
   { id: "chat", label: "Chat Log", continuous: true },
   { id: "kinetic", label: "Kinetic Cover", continuous: true },
