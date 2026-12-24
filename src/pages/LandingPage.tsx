@@ -53,7 +53,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: MicVocal,
     title: "Lyrics that move with the song",
-    body: "Timed lyrics come from LRCLIB, a community-run lyrics database, or from a file you upload. Follow along in six animated styles, from a code editor to a chat log.",
+    body: "Timed lyrics come from LRCLIB, a community-run lyrics database, or from a file you upload. Follow along line by line, or pick an animated style that suits the song.",
   },
   {
     icon: Clapperboard,
