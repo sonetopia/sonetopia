@@ -10,14 +10,28 @@ export type Sprite = {
   originY: number
 }
 
+/** What to write: `font` is all of a CSS font but its size, with `$` in its place. */
+export type Lettering = [text: string, font: string, color: string]
+
+/** Gives a canvas's memory back now. Safari otherwise keeps it until it happens to clean up. */
+export function freeCanvas(canvas: HTMLCanvasElement) {
+  canvas.width = 0
+  canvas.height = 0
+}
+
 const PAGE_WIDTH = 2048
 const PAGE_HEIGHT = 1024
-const MAX_PAGES = 8
+/** Enough for a few verses of Japanese at the size of a 1080p video. */
+const MAX_PAGES = 12
 
 /**
  * Letters as pictures. A browser draws a letter anew whenever its size or slant changes, which is
  * every frame under a moving camera and takes ten times too long. A picture of the letter can be
  * turned and scaled by the graphics card at hardly any cost.
+ *
+ * A page that has been drawn from is expensive to write on: the browser may have to copy all of its
+ * 8 MB first. Letters added one by one, each just before its use, made that hundreds of megabytes
+ * in a single frame. So `prepare` a whole batch before drawing with any of it.
  */
 export class LetterAtlas {
   private readonly sprites = new Map<string, Sprite>()
@@ -25,6 +39,8 @@ export class LetterAtlas {
   private x = 0
   private y = 0
   private size = 0
+  /** Goes up whenever everything is thrown away. */
+  private round = 0
 
   /** Pixels per em of the pictures. Changing it starts over. */
   resize(size: number) {
@@ -33,7 +49,14 @@ export class LetterAtlas {
     this.clear()
   }
 
-  /** `font` is all of a CSS font but its size, with `$` in its place. */
+  /** Draws those that are not there yet, so that none has to be added while they are in use. */
+  prepare(letterings: Lettering[]) {
+    const { round } = this
+    for (const lettering of letterings) this.get(...lettering)
+    // it was full and started over, which lost the first ones
+    if (round !== this.round) for (const lettering of letterings) this.get(...lettering)
+  }
+
   get(text: string, font: string, color: string): Sprite {
     const key = `${font}|${color}|${text}`
     const known = this.sprites.get(key)
@@ -71,8 +94,10 @@ export class LetterAtlas {
     return sprite
   }
 
-  private clear() {
+  clear() {
+    this.round += 1
     this.sprites.clear()
+    this.pages.forEach((page) => freeCanvas(page.canvas))
     this.pages = []
     this.x = 0
     this.y = 0

@@ -59,6 +59,8 @@ export function CinematicTheme({ lines, activeIndex, position, track }: Animated
     }
   }, [lines, track.title, track.artist])
 
+  useEffect(() => () => painter.release(), [painter])
+
   const columns = size ? columnsFor(size.width, size.height) : 0
   const scene = useMemo(
     () =>

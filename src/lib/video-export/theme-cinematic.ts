@@ -13,7 +13,11 @@ import {
 } from "@/lib/video-export/frame-kit"
 
 const scenes = new WeakMap<LyricLine[], { key: string; scene: Scene }>()
-const painters = new WeakMap<HTMLCanvasElement, CinematicPainter>()
+/** One for the preview and the video, which are never drawn at the same time: it takes a lot of memory. */
+const painter = new CinematicPainter()
+
+/** Gives the memory back that drawing took. */
+export const releaseCinematic = () => painter.release()
 
 /** The whole film is laid out once per song. */
 function sceneFor({ lines, title, artist, duration }: FrameInput) {
@@ -27,8 +31,6 @@ function sceneFor({ lines, title, artist, duration }: FrameInput) {
 
 /** Code filmed by a moving camera; the same picture as on screen, in the shape of a phone. */
 export function drawCinematic(ctx: CanvasRenderingContext2D, input: FrameInput) {
-  const painter = painters.get(ctx.canvas) ?? new CinematicPainter()
-  painters.set(ctx.canvas, painter)
   painter.paint(ctx, {
     scene: sceneFor(input),
     time: input.time,

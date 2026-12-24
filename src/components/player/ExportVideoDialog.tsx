@@ -36,6 +36,7 @@ import {
   RESOLUTIONS,
   drawFrame,
   loadFrameFonts,
+  releaseCinematic,
   type ExportThemeId,
   type FrameAssets,
   type ResolutionId,
@@ -297,6 +298,7 @@ function ExportBody({
       abortRef.current?.abort()
       cancelAnimationFrame(rafRef.current)
       previewRef.current?.pause()
+      releaseCinematic()
     },
     []
   )

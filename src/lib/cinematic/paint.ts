@@ -1,5 +1,5 @@
 import type { CodeTokenKind } from "@/lib/animated-lyrics"
-import { LetterAtlas, type Sprite } from "@/lib/cinematic/letter-atlas"
+import { LetterAtlas, freeCanvas, type Lettering, type Sprite } from "@/lib/cinematic/letter-atlas"
 import {
   CHAR_WIDTH,
   LARGEST_LETTER,
@@ -9,6 +9,7 @@ import {
   projection,
   restingScale,
   type Camera,
+  type Glyph,
   type Projection,
   type Scene,
   type SceneLine,
@@ -49,10 +50,26 @@ const MEDIUM_LETTER = 56
 const GRAIN = 384
 /** Vim shows these many `~` for rows the file does not have yet. */
 const EMPTY_ROWS = 22
+/** A row this far from the ones the camera looks at is entirely out of focus. */
+const FOCUS_ROWS = 3.4
+/** Rows whose sharp letters are prepared before the camera gets to them. */
+const ROWS_AHEAD = 6
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const blend = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
 const css = ([r, g, b]: Rgb, alpha = 1) => `rgba(${r | 0},${g | 0},${b | 0},${alpha})`
+/** What a new letter lights up in: its own colour under the lamp. */
+const glowOf = (color: Rgb, lamp: Rgb) => css(blend(color, lamp, 0.55))
+/** A letter in its own colour, and in the white it lands in. */
+const letteringsOf = ({ ch, kind, sung }: Glyph): Lettering[] =>
+  ch === " " ? [] : [COLOR[kind], WHITE].map((color) => [ch, fontOf(kind, sung), css(color)])
+/** Everything these rows are drawn with: what is in the margin, and their letters. */
+const letteringsIn = (lines: SceneLine[]): Lettering[] => [
+  ...["~", ...lines.map((line) => String(line.number ?? ""))].map(
+    (label): Lettering => [label, fontOf("punct", false), css(COLOR.punct)]
+  ),
+  ...lines.flatMap((line) => line.glyphs.flatMap(letteringsOf)),
+]
 const step = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
   return t * t * (3 - 2 * t)
@@ -115,6 +132,9 @@ export class CinematicPainter {
   private readonly small = new LetterAtlas()
   /** Where the last point given to `page.at` landed. */
   private readonly spot = new Float64Array(6)
+  /** What the letters are prepared for, and the rows whose sharp ones are. */
+  private prepared: { key: string; scene: Scene; from: number; to: number } | null = null
+  private grainPattern: CanvasPattern | null = null
 
   paint(ctx: CanvasRenderingContext2D, picture: Picture) {
     const { scene, time, width, height, pixelRatio, calm = false, centreY = 0.5 } = picture
@@ -126,6 +146,7 @@ export class CinematicPainter {
     this.large.resize(Math.min(192, Math.max(96, Math.ceil(largest / 16) * 16)))
     this.medium.resize(MEDIUM_LETTER)
     this.small.resize(24)
+    this.prepare(frame)
 
     const soft = this.layer("soft", width * pixelRatio * SOFT_SCALE, height * pixelRatio * SOFT_SCALE)
     const bloom = this.layer("bloom", width * pixelRatio * BLOOM_SCALE, height * pixelRatio * BLOOM_SCALE)
@@ -149,6 +170,47 @@ export class CinematicPainter {
     cover(this.corners(width, height), ctx)
     this.paintGrain(ctx, frame)
     ctx.restore()
+  }
+
+  /** Gives all memory back. Painting again simply starts over. */
+  release() {
+    for (const atlas of [this.large, this.medium, this.small]) atlas.clear()
+    this.layers.forEach((layer) => freeCanvas(layer.canvas))
+    this.layers.clear()
+    this.prepared = null
+    this.grainPattern = null
+  }
+
+  /** Has every letter this frame and the next ones need drawn before any is used. */
+  private prepare({ scene, lamp, width, height, pixelRatio, camera }: Frame) {
+    const key = [css(lamp), width, height, pixelRatio].join()
+    const isNew = this.prepared?.scene !== scene || this.prepared.key !== key
+    if (isNew) {
+      // out of focus any row can be in the picture; these are small enough to have the whole song
+      const lines = [...scene.lines, ...scene.terminal]
+      const glows = lines
+        .flatMap((line) => line.glyphs)
+        .filter(({ ch }) => ch !== " ")
+        .map(({ ch, kind, sung }): Lettering => [ch, fontOf(kind, sung), glowOf(COLOR[kind], lamp)])
+      this.small.prepare([...letteringsIn(lines), ...glows])
+    }
+
+    const rows = scene.terminalTop + scene.terminal.length
+    const row = (y: number) => Math.min(rows, Math.max(0, Math.floor(y / ROW_HEIGHT)))
+    const first = row(camera.y - camera.focus - FOCUS_ROWS * ROW_HEIGHT)
+    const last = row(camera.y + camera.focus + FOCUS_ROWS * ROW_HEIGHT)
+    if (!isNew && this.prepared && first >= this.prepared.from && last <= this.prepared.to) return
+    const to = Math.min(rows, last + ROWS_AHEAD)
+    const letterings = letteringsIn([
+      ...scene.lines.slice(first, to + 1),
+      ...scene.terminal.slice(Math.max(0, first - scene.terminalTop), Math.max(0, to + 1 - scene.terminalTop)),
+    ])
+    const ghosts = scene.beats
+      .filter((beat) => beat.ghost && row(beat.bottom) >= first && row(beat.top) <= to)
+      .map((beat): Lettering => [beat.ghost, GHOST_FONT, css(lamp)])
+    this.large.prepare(letterings)
+    this.medium.prepare([...letterings, ...ghosts])
+    this.prepared = { key, scene, from: first, to }
   }
 
   /** A clean canvas, reused from frame to frame. */
@@ -285,7 +347,7 @@ export class CinematicPainter {
     /** Lights up the letter that was written last. */
     const glow = (ch: string, font: string, color: Rgb, strength: number) => {
       if (isSoft || strength < 0.02) return
-      const sprite = this.small.get(ch, font, css(blend(color, lamp, 0.55)))
+      const sprite = this.small.get(ch, font, glowOf(color, lamp))
       to.bloom.globalAlpha = Math.min(1, strength)
       this.stamp(to.bloom, pixelRatio * BLOOM_SCALE, sprite, 1.5 / sprite.height, sprite.originX)
     }
@@ -298,7 +360,7 @@ export class CinematicPainter {
     for (let row = 0; row < rows; row += 1) {
       const y = (firstRow + row + 0.5) * ROW_HEIGHT
       const away = Math.max(0, (Math.abs(y - camera.y) - camera.focus) / ROW_HEIGHT)
-      const sharpness = 1 - step(0.7, 3.4, away)
+      const sharpness = 1 - step(0.7, FOCUS_ROWS, away)
       const share = isSoft ? 1 - sharpness : sharpness
       const isWritten = row < written
       if (share <= 0 && row !== written - 1) continue
@@ -399,7 +461,8 @@ export class CinematicPainter {
 
   /** Film grain, which also hides the bands a dark gradient gets in a video. */
   private paintGrain(ctx: CanvasRenderingContext2D, { width, height, pixelRatio, time, calm }: Frame) {
-    const pattern = ctx.createPattern(this.grain(), "repeat")
+    // kept, because every pattern holds a copy of the tile until the browser cleans up
+    const pattern = (this.grainPattern ??= ctx.createPattern(this.grain(), "repeat"))
     if (!pattern) return
     const tick = calm ? 0 : Math.floor(time * 24)
     const left = Math.floor(noise(tick) * GRAIN)

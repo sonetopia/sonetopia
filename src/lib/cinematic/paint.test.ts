@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { CinematicPainter } from "@/lib/cinematic/paint"
+import { buildScene, columnsFor } from "@/lib/cinematic/scene"
+
+const view = { width: 390, height: 700 }
+const words = "senja kota hujan lampu jalan pulang never leave the light on tonight".split(" ")
+const lyrics = Array.from({ length: 40 }, (_, i) => ({
+  time: 6 + i * 4,
+  text: Array.from({ length: 3 + (i % 5) }, (_, k) => words[(i * 5 + k * 3) % words.length]).join(" "),
+}))
+const scene = buildScene(
+  lyrics,
+  { title: "Senja", artist: "Malam", duration: 190 },
+  columnsFor(view.width, view.height)
+)
+
+/** Canvases that remember whether they have been drawn from since they were last written on. */
+let used: Set<HTMLCanvasElement>
+let canvases: Set<HTMLCanvasElement>
+/** Times a letter was written on a page that was in use, which costs a copy of the page. */
+let copies: number
+
+beforeEach(() => {
+  used = new Set()
+  canvases = new Set()
+  copies = 0
+  const contexts = new WeakMap<HTMLCanvasElement, unknown>()
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+    canvases.add(this)
+    const known = contexts.get(this)
+    if (known) return known as never
+    const gradient = { addColorStop: () => {} }
+    const own: Record<string, unknown> = {
+      canvas: this,
+      measureText: (text: string) => ({ width: text.length * 40 }),
+      createRadialGradient: () => gradient,
+      createPattern: () => ({}),
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      drawImage: (from: HTMLCanvasElement) => used.add(from),
+      fillText: () => {
+        if (used.delete(this)) copies += 1
+      },
+    }
+    const ctx = new Proxy(own, { get: (target, key: string) => target[key] ?? (() => {}) })
+    contexts.set(this, ctx)
+    return ctx as never
+  })
+})
+afterEach(() => vi.restoreAllMocks())
+
+const paintAt = (painter: CinematicPainter, time: number) => {
+  const ctx = document.createElement("canvas").getContext("2d")!
+  painter.paint(ctx, { scene, time, ...view, pixelRatio: 2, lamp: [255, 170, 90] })
+}
+
+describe("CinematicPainter", () => {
+  it("has the letters ready before it uses them, wherever the song starts", () => {
+    for (const time of [0, 80, 189]) {
+      copies = 0
+      paintAt(new CinematicPainter(), time)
+      expect(copies).toBe(0)
+    }
+  })
+
+  it("hardly ever adds letters to a page in use while the song plays", () => {
+    const painter = new CinematicPainter()
+    for (let time = 0; time < 190; time += 0.5) paintAt(painter, time)
+    // one by one, these would be hundreds
+    expect(copies).toBeLessThan(30)
+  })
+
+  it("gives its memory back, and can start again", () => {
+    const painter = new CinematicPainter()
+    paintAt(painter, 80)
+    const own = [...canvases].filter((canvas) => used.has(canvas))
+    expect(own.length).toBeGreaterThan(5)
+    painter.release()
+    expect(own.every((canvas) => canvas.width === 0)).toBe(true)
+    copies = 0
+    paintAt(painter, 80)
+    expect(copies).toBe(0)
+  })
+})

@@ -23,6 +23,7 @@ import { drawKinetic } from "@/lib/video-export/theme-kinetic"
 import { wrapText } from "@/lib/video-export/range"
 
 export { FRAME_HEIGHT, FRAME_WIDTH, RESOLUTIONS, SAFE_BOTTOM, SAFE_TOP } from "@/lib/video-export/frame-kit"
+export { releaseCinematic } from "@/lib/video-export/theme-cinematic"
 export type { FrameAssets, FrameInput, ResolutionId } from "@/lib/video-export/frame-kit"
 
 export const EXPORT_THEMES = ANIMATED_THEMES.map(({ id, label }) => ({ id, label }))

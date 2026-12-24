@@ -1,4 +1,5 @@
 import {
+  Component,
   useEffect,
   useMemo,
   useRef,
@@ -96,6 +97,25 @@ function StageMessage({ children }: { children: ReactNode }) {
       {children}
     </div>
   )
+}
+
+/** Without this, a theme that a device cannot draw would take the whole app down to a blank page. */
+class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <StageMessage>
+        <p>This theme does not work on this device.</p>
+        <p className="text-xs">Pick another one from the menu below.</p>
+      </StageMessage>
+    )
+  }
 }
 
 export function AnimatedLyricsView({
@@ -221,15 +241,17 @@ export function AnimatedLyricsView({
     )
   } else {
     stage = (
-      <LiveStage
-        theme={theme}
-        continuous={themeMeta.continuous}
-        lines={state.lyrics.lines}
-        position={scrub ?? position}
-        duration={duration}
-        isPlaying={isPlaying && scrub === null}
-        track={current}
-      />
+      <StageBoundary key={theme}>
+        <LiveStage
+          theme={theme}
+          continuous={themeMeta.continuous}
+          lines={state.lyrics.lines}
+          position={scrub ?? position}
+          duration={duration}
+          isPlaying={isPlaying && scrub === null}
+          track={current}
+        />
+      </StageBoundary>
     )
   }
 
