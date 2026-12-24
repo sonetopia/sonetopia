@@ -26,16 +26,20 @@ export type LrclibRecord = {
 
 const LRC_TIME = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g
 
+/** One row of LRC text as its times (none for plain text) and its words. */
+export function splitStamps(row: string): { times: number[]; text: string } {
+  const times = [...row.matchAll(LRC_TIME)].map(
+    ([, minutes, seconds]) => Number(minutes) * 60 + Number(seconds.replace(":", "."))
+  )
+  return { times, text: row.replace(LRC_TIME, "").trim() }
+}
+
 /** Parses LRC text into time-sorted lines; a line with several stamps appears once per stamp. */
 export function parseLrc(source: string): LyricLine[] {
   const lines: LyricLine[] = []
-  for (const raw of source.split(/\r?\n/)) {
-    const stamps = [...raw.matchAll(LRC_TIME)]
-    if (stamps.length === 0) continue
-    const text = raw.replace(LRC_TIME, "").trim()
-    for (const [, minutes, seconds] of stamps) {
-      lines.push({ time: Number(minutes) * 60 + Number(seconds.replace(":", ".")), text })
-    }
+  for (const row of source.split(/\r?\n/)) {
+    const { times, text } = splitStamps(row)
+    for (const time of times) lines.push({ time, text })
   }
   return lines.sort((a, b) => a.time - b.time)
 }

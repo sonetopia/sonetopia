@@ -15,6 +15,10 @@ export function LyricsFileHelp({ className }: { className?: string }) {
       </summary>
       <div className="min-w-0 space-y-2 border-t px-3 py-2.5 leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
         <p>
+          The easy way is in the app: play the song, open its lyrics, choose Edit, and press a button
+          each time a line starts. You can also make the file yourself.
+        </p>
+        <p>
           Synced lyrics are a plain text file saved as <code className="font-mono">.lrc</code>. Every
           line starts with the time it is sung, written as{" "}
           <code className="font-mono">[minutes:seconds.hundredths]</code>:

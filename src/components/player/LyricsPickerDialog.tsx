@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { cn } from "cn"
-import { Check, FileText, LoaderCircle, Search, Trash2 } from "lucide-react"
+import { Check, FileText, LoaderCircle, PencilLine, Search, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
+import { LyricsEditorDialog } from "@/components/player/LyricsEditorDialog"
 import { LyricsFileHelp } from "@/components/player/LyricsFileHelp"
 import { LYRICS_ACCEPT, lyricsFileError } from "@/lib/storage"
 import { SEARCH_DEBOUNCE_MS, isSearchable } from "@/lib/search-input"
@@ -64,7 +65,9 @@ type LyricsPickerDialogProps = {
 
 /** Lets the user replace wrong lyrics, mark a track as having none, or go back to automatic. */
 export function LyricsPickerDialog({ open, onOpenChange, track, currentRecordId }: LyricsPickerDialogProps) {
+  const [editorOpen, setEditorOpen] = useState(false)
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Opens above the full player: dim and blur it so focus stays on this dialog. */}
       <DialogContent
@@ -83,10 +86,16 @@ export function LyricsPickerDialog({ open, onOpenChange, track, currentRecordId 
             track={track}
             currentRecordId={currentRecordId}
             onDone={() => onOpenChange(false)}
+            onEdit={() => {
+              onOpenChange(false)
+              setEditorOpen(true)
+            }}
           />
         ) : null}
       </DialogContent>
     </Dialog>
+    <LyricsEditorDialog open={editorOpen} onOpenChange={setEditorOpen} track={track} />
+    </>
   )
 }
 
@@ -94,10 +103,12 @@ function PickerBody({
   track,
   currentRecordId,
   onDone,
+  onEdit,
 }: {
   track: Track
   currentRecordId: number | null
   onDone: () => void
+  onEdit: () => void
 }) {
   const { setTrackLyrics, setTrackLyricsFile } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -207,13 +218,13 @@ function PickerBody({
       {/* Everything above the buttons scrolls together, so the help never pushes content out of the dialog. */}
       <div className="scrollbar-none -mx-1 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-1">
       <div className="shrink-0 space-y-2 rounded-lg border p-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div className="min-w-0">
-            <p className="text-sm font-medium">Your own lyrics file</p>
+            <p className="text-sm font-medium">Your own lyrics</p>
             <p className="text-xs text-muted-foreground">
               {track.hasLyricsFile
-                ? "In use now. It replaces anything found on LRCLIB."
-                : "Upload a .lrc (synced) or .txt (plain) file."}
+                ? "In use now. They replace anything found on LRCLIB."
+                : "Write or correct them here, or upload a .lrc or .txt file."}
             </p>
           </div>
           <input
@@ -245,6 +256,10 @@ function PickerBody({
             >
               <FileText />
               {track.hasLyricsFile ? "Replace" : "Upload"}
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onEdit}>
+              <PencilLine />
+              Edit
             </Button>
           </div>
         </div>

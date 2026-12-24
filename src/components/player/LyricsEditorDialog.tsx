@@ -1,0 +1,701 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { cn } from "cn"
+import { LoaderCircle, Pause, Play, Undo2 } from "lucide-react"
+import { SeekSlider } from "@/components/player/SeekSlider"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { notify } from "@/components/ui/notification-toast"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { Textarea } from "@/components/ui/textarea"
+import { useAudioValue, useEditorAudio } from "@/hooks/use-editor-audio"
+import { formatDuration, useLibrary, type Track } from "@/lib/library"
+import { getLyrics } from "@/lib/lyrics"
+import {
+  checkLines,
+  firstUntimed,
+  lineAt,
+  linesFromLyrics,
+  loadDraft,
+  lyricsFile,
+  mergeText,
+  nextLine,
+  preciseTime,
+  sameLines,
+  saveDraft,
+  setTime,
+  shiftTimes,
+  startsTooEarly,
+  textOf,
+  type EditorLine,
+  type LyricsCheck,
+} from "@/lib/lyrics-editor"
+import { targetOwnsKey } from "@/lib/shortcuts"
+import { lyricsFileError } from "@/lib/storage"
+
+const TABS = [
+  { value: "text", label: "Text" },
+  { value: "timing", label: "Timing" },
+] as const
+type Tab = (typeof TABS)[number]["value"]
+
+const RATES = [1, 0.75, 0.5]
+const NUDGE_SECONDS = 0.1
+const SHIFTS = [-0.5, -0.1, 0.1, 0.5]
+/** A short jump, enough to hear the last line again. */
+const JUMP_SECONDS = 2
+const UNDO_LIMIT = 100
+
+/** Marks what takes the focus when the editor opens; on its own the dialog picks the close button. */
+const START = { "data-editor-start": "", autoFocus: true }
+/** On a phone, focusing the text field right away would cover half the editor with a keyboard. */
+const hasKeyboard = () => !window.matchMedia?.("(pointer: coarse)").matches
+
+const signed = (seconds: number) => `${seconds < 0 ? "−" : "+"}${Math.abs(seconds)}s`
+
+/** Writes the lyrics of a song, or corrects their words and times, and saves them as its own file. */
+export function LyricsEditorDialog({
+  open,
+  onOpenChange,
+  track,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  track: Track
+}) {
+  // it stays on the song it was opened for, even if the queue moves on
+  const [opened, setOpened] = useState<Track | null>(null)
+  if (open && !opened) setOpened(track)
+  if (!open && opened) setOpened(null)
+  const song = opened ?? track
+  const contentRef = useRef<HTMLDivElement>(null)
+
+  function close() {
+    if (loadDraft(song.id)) {
+      notify.success("Draft kept", "Open the editor again to go on. The song's lyrics did not change.")
+    }
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent
+        ref={contentRef}
+        initialFocus={() =>
+          contentRef.current?.querySelector<HTMLElement>("[data-editor-start]") ?? true
+        }
+        overlayClassName="bg-black/40! supports-backdrop-filter:backdrop-blur-md!"
+        className="flex h-[92svh] max-h-[48rem] flex-col gap-3 overflow-hidden sm:max-w-xl"
+      >
+        <DialogHeader className="shrink-0">
+          <DialogTitle>Edit lyrics</DialogTitle>
+          <DialogDescription className="truncate pr-6">{song.title}</DialogDescription>
+        </DialogHeader>
+        {opened ? (
+          <EditorLoader key={opened.id} track={opened} onSaved={() => onOpenChange(false)} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditorLoader({ track, onSaved }: { track: Track; onSaved: () => void }) {
+  const [lines, setLines] = useState<EditorLine[] | "error" | null>(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let stale = false
+    getLyrics(track).then(
+      ({ lyrics }) => !stale && setLines(linesFromLyrics(lyrics)),
+      () => !stale && setLines("error")
+    )
+    return () => {
+      stale = true
+    }
+    // the song is fixed while the editor is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track.id, attempt])
+
+  if (lines === null) {
+    return (
+      <p className="flex flex-1 items-center justify-center gap-2 text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin" />
+        Getting the current lyrics…
+      </p>
+    )
+  }
+  if (lines === "error") {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+        <p>Could not load the current lyrics.</p>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLines(null)
+              setAttempt((count) => count + 1)
+            }}
+          >
+            Try again
+          </Button>
+          {/* saving replaces the user's own file, so not without having seen what is in it */}
+          {track.hasLyricsFile ? null : (
+            <Button variant="ghost" size="sm" onClick={() => setLines([])}>
+              Start empty
+            </Button>
+          )}
+        </div>
+      </div>
+    )
+  }
+  return <Editor track={track} initial={lines} onSaved={onSaved} />
+}
+
+/** The lines, and the one that gets the next time (null when all have one). */
+type Step = { lines: EditorLine[]; cursor: number | null }
+
+const stepFrom = (lines: EditorLine[]): Step => ({ lines, cursor: firstUntimed(lines) })
+
+/** Where to play from for the line at the cursor: the line before it. A finished song starts over. */
+function startOf({ lines, cursor }: Step) {
+  if (cursor === null) return 0
+  return Math.max(0, ...lines.slice(0, cursor).map((line) => line.time ?? 0))
+}
+
+function Editor({
+  track,
+  initial,
+  onSaved,
+}: {
+  track: Track
+  initial: EditorLine[]
+  onSaved: () => void
+}) {
+  const { setTrackLyricsFile } = useLibrary()
+  const [draft] = useState(() => loadDraft(track.id))
+  const [step, setStep] = useState<Step>(() => stepFrom(draft ?? initial))
+  const [past, setPast] = useState<Step[]>([])
+  // what is in the text field, while it differs from the lines
+  const [text, setText] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>(step.lines.length > 0 ? "timing" : "text")
+  const [saving, setSaving] = useState(false)
+  const player = useEditorAudio(track.id, startOf(step))
+  const markRef = useRef<HTMLButtonElement>(null)
+
+  const lines = text === null ? step.lines : mergeText(step.lines, text)
+  const changed = !sameLines(lines, initial)
+  const check = checkLines(lines)
+
+  // Closing by accident, or a reload half way through a song, should not cost the work.
+  const draftText = changed ? JSON.stringify(lines) : null
+  useEffect(() => {
+    saveDraft(track.id, draftText ? (JSON.parse(draftText) as EditorLine[]) : null)
+  }, [track.id, draftText])
+
+  function commit(next: Step) {
+    setPast((steps) => [...steps.slice(1 - UNDO_LIMIT), step])
+    setStep(next)
+  }
+
+  function undo() {
+    const last = past[past.length - 1]
+    if (!last) return
+    setPast(past.slice(0, -1))
+    setStep(last)
+  }
+
+  /** `line` is the one to go to, in the list and in the song. */
+  function openTab(next: Tab, line?: number) {
+    const current = lines === step.lines ? step : stepFrom(lines)
+    const target = line === undefined ? current : { ...current, cursor: line }
+    if (lines === step.lines) setStep(target)
+    else commit(target)
+    if (line !== undefined) player.song.seek(startOf(target))
+    setText(null)
+    setTab(next)
+  }
+
+  function startOver() {
+    commit(stepFrom(initial))
+    setText(null)
+  }
+
+  async function save() {
+    const file = lyricsFile(lines)
+    const error = lyricsFileError(file)
+    if (error) {
+      notify.error("These lyrics are too long", "A song can have up to 256 KB of lyrics.")
+      return
+    }
+    setSaving(true)
+    try {
+      await setTrackLyricsFile(track.id, file)
+      saveDraft(track.id, null)
+      notify.success("Lyrics saved")
+      onSaved()
+    } catch (cause) {
+      notify.error(cause instanceof Error ? cause.message : "Could not save the lyrics")
+      setSaving(false)
+    }
+  }
+
+  const canSave = changed && (check.kind === "synced" || check.kind === "plain")
+
+  return (
+    <>
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        <SegmentedControl
+          aria-label="What to edit"
+          value={tab}
+          onValueChange={(next) => next !== tab && openTab(next)}
+          options={TABS}
+          disabled={saving}
+        />
+        {draft && changed ? (
+          <p className="min-w-0 text-right text-xs text-muted-foreground">
+            From your draft.{" "}
+            <button
+              type="button"
+              onClick={startOver}
+              className="underline underline-offset-2 hover:no-underline"
+            >
+              Start over
+            </button>
+          </p>
+        ) : null}
+      </div>
+
+      {tab === "text" ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
+          <Textarea
+            {...(hasKeyboard() ? START : null)}
+            aria-label="Lyrics"
+            aria-describedby="lyrics-editor-help"
+            placeholder={"Write or paste the lyrics,\none line per row"}
+            spellCheck={false}
+            disabled={saving}
+            value={text ?? textOf(step.lines)}
+            onChange={(event) => setText(event.target.value)}
+            className="scrollbar-thin field-sizing-fixed min-h-0 flex-1 resize-none leading-relaxed"
+          />
+          <p id="lyrics-editor-help" className="shrink-0 text-xs text-muted-foreground">
+            Lines keep their time when you fix a word. You can also paste the text of an .lrc file.
+          </p>
+        </div>
+      ) : (
+        <TimingList
+          step={step}
+          audio={player.audio}
+          canUndo={past.length > 0}
+          onUndo={undo}
+          onPick={(index) => {
+            setStep({ ...step, cursor: index })
+            const { time } = step.lines[index]
+            if (time !== null) player.song.seek(time)
+          }}
+          onChange={(next) => commit({ ...step, lines: next })}
+          onWrite={() => openTab("text")}
+        />
+      )}
+
+      <Transport
+        player={player}
+        fallbackDuration={track.duration}
+        first={tab === "timing"}
+        // Space should mark the next line, not press play a second time
+        onPlay={() => markRef.current?.focus()}
+      />
+      {tab === "timing" && step.lines.length > 0 ? (
+        <MarkButton
+          buttonRef={markRef}
+          step={step}
+          player={player}
+          onMark={(index, time) =>
+            commit({ lines: setTime(step.lines, index, time), cursor: nextLine(step.lines, index) })
+          }
+          onUndo={undo}
+        />
+      ) : null}
+
+      <DialogFooter className="shrink-0 flex-row items-center justify-between sm:justify-between">
+        <CheckNote
+          check={check}
+          lines={lines}
+          onShow={tab === "timing" && check.kind === "plain" ? null : (line) => openTab("timing", line)}
+        />
+        <Button type="button" disabled={!canSave || saving} onClick={() => void save()}>
+          {saving ? "Saving..." : "Save"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+/** What the lyrics still need before they can be saved, or what saving them will do. */
+function CheckNote({
+  check,
+  lines,
+  onShow,
+}: {
+  check: LyricsCheck
+  lines: EditorLine[]
+  onShow: ((line?: number) => void) | null
+}) {
+  const [note, action, line] =
+    check.kind === "empty"
+      ? ["Write or paste the lyrics first."]
+      : check.kind === "plain"
+        ? ["Without times, the lyrics do not follow the music.", "Add times"]
+        : check.kind === "partial"
+          ? [
+              check.missing === 1 ? "1 line still needs a time." : `${check.missing} lines still need a time.`,
+              "Show",
+              check.line,
+            ]
+          : check.kind === "order"
+            ? [`“${lines[check.line].text || "Break"}” starts before the line above it.`, "Show", check.line]
+            : ["Every line has a time."]
+  return (
+    <p role="status" className="min-w-0 text-xs text-muted-foreground">
+      {note}
+      {action && onShow ? (
+        <>
+          {" "}
+          <button
+            type="button"
+            onClick={() => onShow(line as number | undefined)}
+            className="font-medium text-foreground underline underline-offset-2 hover:no-underline"
+          >
+            {action}
+          </button>
+        </>
+      ) : null}
+    </p>
+  )
+}
+
+function TimingList({
+  step: { lines, cursor },
+  audio,
+  canUndo,
+  onUndo,
+  onPick,
+  onChange,
+  onWrite,
+}: {
+  step: Step
+  audio: HTMLAudioElement
+  canUndo: boolean
+  onUndo: () => void
+  onPick: (index: number) => void
+  onChange: (lines: EditorLine[]) => void
+  onWrite: () => void
+}) {
+  const listRef = useRef<HTMLOListElement>(null)
+  const singing = useAudioValue(audio, (element) => lineAt(lines, element.currentTime))
+  const playing = useAudioValue(audio, (element) => !element.paused)
+
+  // Follows the line to mark; while listening somewhere else in the song, the line being sung.
+  const elsewhere = cursor === null || Math.abs(singing - cursor) > 1
+  const target = playing && singing >= 0 && elsewhere ? singing : (cursor ?? Math.max(singing, 0))
+  useEffect(() => {
+    const list = listRef.current
+    const row = list?.children[target] as HTMLElement | undefined
+    if (!list || !row) return
+    const top = row.offsetTop - list.scrollTop
+    const margin = list.clientHeight / 4
+    // a row in the middle stays put, so nothing moves under a finger for no reason
+    if (top >= margin && top + row.clientHeight <= list.clientHeight - margin) return
+    list.scrollTo({
+      top: row.offsetTop - list.clientHeight / 2 + row.clientHeight / 2,
+      behavior: "smooth",
+    })
+  }, [target])
+
+  if (lines.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg border text-muted-foreground">
+        <p>There are no lines to time yet.</p>
+        <Button variant="outline" size="sm" onClick={onWrite}>
+          Write the lyrics
+        </Button>
+      </div>
+    )
+  }
+
+  const timed = lines.some((line) => line.time !== null)
+  const early = startsTooEarly(lines)
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-label="Undo"
+          disabled={!canUndo}
+          onClick={onUndo}
+        >
+          <Undo2 />
+          <span className="max-[379px]:hidden">Undo</span>
+        </Button>
+        {timed ? (
+          <div role="group" aria-label="Move all lines" className="flex items-center gap-0.5 max-[379px]:gap-0">
+            <span className="mr-1 text-xs whitespace-nowrap text-muted-foreground max-[379px]:mr-0">
+              All lines
+            </span>
+            {SHIFTS.map((seconds) => (
+              <Button
+                key={seconds}
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="px-1.5 tabular-nums max-[379px]:px-1"
+                onClick={() => onChange(shiftTimes(lines, seconds))}
+              >
+                {signed(seconds)}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <ol
+        ref={listRef}
+        aria-label="Lines"
+        className="scrollbar-thin relative min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto rounded-lg border"
+      >
+        {lines.map((line, index) => {
+          const picked = index === cursor
+          return (
+            <li key={index} className={cn(picked && "bg-primary/10")}>
+              <button
+                type="button"
+                aria-pressed={picked}
+                aria-current={index === singing ? "time" : undefined}
+                onClick={() => onPick(index)}
+                className={cn(
+                  "flex w-full items-baseline gap-3 px-3 py-2 text-left leading-snug outline-none focus-visible:bg-muted",
+                  !picked && "hover:bg-muted/60"
+                )}
+              >
+                <span
+                  className={cn(
+                    "w-13 shrink-0 text-xs text-muted-foreground tabular-nums",
+                    early[index] && "font-medium text-destructive"
+                  )}
+                >
+                  {line.time === null ? "--:--" : preciseTime(line.time)}
+                </span>
+                <span
+                  className={cn(
+                    "min-w-0 [overflow-wrap:anywhere]",
+                    !line.text && "text-muted-foreground",
+                    index === singing && "font-semibold text-primary"
+                  )}
+                >
+                  {line.text || (line.time === null ? "Break (optional)" : "Break")}
+                </span>
+              </button>
+              {picked && line.time !== null ? (
+                <div className="flex flex-wrap gap-1 pr-2 pb-2 pl-[4.75rem]">
+                  {[-NUDGE_SECONDS, NUDGE_SECONDS].map((seconds) => (
+                    <Button
+                      key={seconds}
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="tabular-nums"
+                      aria-label={`Move this line ${signed(seconds)}`}
+                      onClick={() => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
+                    >
+                      {signed(seconds)}
+                    </Button>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => onChange(setTime(lines, index, null))}
+                  >
+                    Remove time
+                  </Button>
+                </div>
+              ) : null}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+type EditorPlayer = ReturnType<typeof useEditorAudio>
+
+function Transport({
+  player: { audio, song, failed, toggle },
+  fallbackDuration,
+  first,
+  onPlay,
+}: {
+  player: EditorPlayer
+  fallbackDuration: number
+  /** Playing is the first thing to do here. */
+  first: boolean
+  onPlay: () => void
+}) {
+  const playing = useAudioValue(audio, (element) => !element.paused)
+  const seconds = useAudioValue(audio, (element) => Math.floor(element.currentTime))
+  const length = useAudioValue(audio, (element) => element.duration || 0)
+  const [rate, chooseRate] = useState(RATES[0])
+  const duration = Number.isFinite(length) && length > 0 ? length : fallbackDuration
+
+  return (
+    <div className="shrink-0">
+      <div className="flex items-center gap-3">
+        <Button
+          {...(first ? START : null)}
+          type="button"
+          size="icon-lg"
+          className="rounded-full"
+          aria-label={playing ? "Pause" : "Play"}
+          onClick={() => {
+            if (!playing) onPlay()
+            toggle()
+          }}
+        >
+          {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
+        </Button>
+        <div className="min-w-0 flex-1">
+          <SeekSlider
+            aria-label="Song position"
+            value={Math.min(seconds, duration)}
+            max={duration}
+            onValueChange={(next) => song.seek(next)}
+          />
+        </div>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {seconds > 0 ? formatDuration(seconds) : "0:00"} / {formatDuration(duration)}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="w-13 px-0 tabular-nums"
+          aria-label={`Speed ${rate}×`}
+          onClick={() => {
+            const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length]
+            chooseRate(next)
+            song.setRate(next)
+          }}
+        >
+          {rate}×
+        </Button>
+      </div>
+      {failed ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          Could not load the song. Check your connection and press play again.
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** The one control that matters while the song plays: a press gives the next line the current time. */
+function MarkButton({
+  buttonRef,
+  step: { lines, cursor },
+  player: { audio, song, toggle },
+  onMark,
+  onUndo,
+}: {
+  buttonRef: RefObject<HTMLButtonElement | null>
+  step: Step
+  player: EditorPlayer
+  onMark: (index: number, time: number) => void
+  onUndo: () => void
+}) {
+  // before the song has started, every press would say 0:00
+  const started = useAudioValue(audio, (element) => !element.paused || element.currentTime > 0)
+  const ready = started && cursor !== null
+
+  const mark = useCallback(() => {
+    if (ready) onMark(cursor, audio.currentTime)
+  }, [audio, cursor, onMark, ready])
+
+  const handleKey = useRef<(event: KeyboardEvent) => void>(() => {})
+  useEffect(() => {
+    handleKey.current = (event) => {
+      const target = event.target as Element | null
+      const onMarkButton = buttonRef.current?.contains(target) ?? false
+      const isPress = event.key === " " || event.key === "Enter"
+      if (event.type === "keyup") {
+        // Firefox still clicks a button when Space is released
+        if (onMarkButton && event.key === " ") event.preventDefault()
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+        event.preventDefault()
+        onUndo()
+      } else if (event.ctrlKey || event.metaKey || event.altKey) {
+        return
+      } else if (isPress && (onMarkButton || !targetOwnsKey({ key: " " }, target))) {
+        event.preventDefault()
+        // on the way down, not on release: the line starts when the key is hit
+        if (!event.repeat) mark()
+      } else if (event.key.toLowerCase() === "k") {
+        if (!event.repeat) toggle()
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (targetOwnsKey(event, target)) return
+        event.preventDefault()
+        song.seek(audio.currentTime + (event.key === "ArrowLeft" ? -JUMP_SECONDS : JUMP_SECONDS))
+      }
+    }
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => handleKey.current(event)
+    document.addEventListener("keydown", listener)
+    document.addEventListener("keyup", listener)
+    return () => {
+      document.removeEventListener("keydown", listener)
+      document.removeEventListener("keyup", listener)
+    }
+  }, [])
+
+  const line = cursor === null ? null : lines[cursor].text || "Break"
+  return (
+    <div className="shrink-0 space-y-1.5">
+      <Button
+        ref={buttonRef}
+        type="button"
+        focusableWhenDisabled
+        disabled={!ready}
+        className="h-14 w-full touch-manipulation flex-col gap-0 aria-disabled:pointer-events-none aria-disabled:opacity-60"
+        onPointerDown={(event) => event.button === 0 && mark()}
+        // a click without a pointer comes from a screen reader; the others were handled above
+        onClick={(event) => event.detail === 0 && mark()}
+      >
+        {line === null ? (
+          <span>Tap a line to change its time</span>
+        ) : !started ? (
+          <span>Press play, then mark each line</span>
+        ) : (
+          <>
+            <span className="text-xs font-normal opacity-90">This line starts now</span>
+            <span className="max-w-full truncate px-2 text-base">{line}</span>
+          </>
+        )}
+      </Button>
+      <p className="hidden text-center text-xs text-muted-foreground pointer-fine:block">
+        Space marks the line, K plays or pauses, ← and → jump {JUMP_SECONDS} seconds.
+      </p>
+    </div>
+  )
+}

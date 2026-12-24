@@ -33,6 +33,7 @@ import {
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { LyricsEditorDialog } from "@/components/player/LyricsEditorDialog"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
 import { AnimatedLyricsStage } from "@/components/player/animated-lyrics/themes"
 import {
@@ -110,6 +111,7 @@ export function AnimatedLyricsView({
 }) {
   const { current, isPlaying, position, duration, toggle, next, previous, seek } = usePlayer()
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrub, setScrub] = useState<number | null>(null)
   const [dockHovered, setDockHovered] = useState(false)
@@ -204,11 +206,17 @@ export function AnimatedLyricsView({
       <StageMessage>
         <p>Only unsynced lyrics are available for this track.</p>
         <p className="max-w-md text-xs">
-          Animated Lyrics needs timestamped lyrics. You can search LRCLIB for a synced version.
+          Animated Lyrics needs timestamped lyrics. Search LRCLIB for a synced version, or add the
+          times yourself while the song plays.
         </p>
-        <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-          Search synced lyrics
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+            Search synced lyrics
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>
+            Add times
+          </Button>
+        </div>
       </StageMessage>
     )
   } else {
@@ -366,6 +374,7 @@ export function AnimatedLyricsView({
           </div>
         </div>
       </div>
+      <LyricsEditorDialog open={editorOpen} onOpenChange={setEditorOpen} track={current} />
       <LyricsPickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}

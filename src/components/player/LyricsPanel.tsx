@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { LyricsEditorDialog } from "@/components/player/LyricsEditorDialog"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
 import { activeLineIndex, type LyricLine, type LyricsState } from "@/lib/lyrics"
 
@@ -59,10 +60,16 @@ function Message({ children }: { children: ReactNode }) {
 export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () => void }) {
   const { current } = usePlayer()
   const [pickerOpen, setPickerOpen] = useState(false)
-  const searchButton = (
-    <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-      Search lyrics
-    </Button>
+  const [editorOpen, setEditorOpen] = useState(false)
+  const findOrWrite = (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+        Search lyrics
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>
+        Write lyrics
+      </Button>
+    </div>
   )
 
   let body: ReactNode
@@ -90,21 +97,21 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
     body = current?.hasLyricsFile ? (
       <Message>
         <p>Your lyrics file has no readable lines.</p>
-        {searchButton}
+        {findOrWrite}
       </Message>
     ) : (
       current?.lyricsPinned && current.lrclibId == null ? (
         <Message>
           <p>You marked this track as having no lyrics.</p>
-          {searchButton}
+          {findOrWrite}
         </Message>
       ) : (
         <Message>
           <p>No lyrics found for this track.</p>
           <p className="text-xs">
-            Matching uses the title, artist and duration. Search LRCLIB yourself to pick them.
+            Matching uses the title, artist and duration. Search LRCLIB yourself, or write them.
           </p>
-          {searchButton}
+          {findOrWrite}
         </Message>
       )
     )
@@ -149,16 +156,27 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
             >
               {current?.hasLyricsFile ? "Change" : "Wrong lyrics?"}
             </button>
+            {" · "}
+            <button
+              type="button"
+              onClick={() => setEditorOpen(true)}
+              className="underline underline-offset-2 hover:no-underline"
+            >
+              Edit
+            </button>
           </>
         ) : null}
       </p>
       {current ? (
-        <LyricsPickerDialog
-          open={pickerOpen}
-          onOpenChange={setPickerOpen}
-          track={current}
-          currentRecordId={state.status === "ready" ? state.recordId : null}
-        />
+        <>
+          <LyricsPickerDialog
+            open={pickerOpen}
+            onOpenChange={setPickerOpen}
+            track={current}
+            currentRecordId={state.status === "ready" ? state.recordId : null}
+          />
+          <LyricsEditorDialog open={editorOpen} onOpenChange={setEditorOpen} track={current} />
+        </>
       ) : null}
     </div>
   )
