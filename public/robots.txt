@@ -1,0 +1,14 @@
+# Pages below only make sense after signing in, or carry a one-time code in the address
+User-agent: *
+Disallow: /account
+Disallow: /auth/
+Disallow: /exports
+Disallow: /library
+Disallow: /now-playing
+Disallow: /playlists/
+Disallow: /queue
+Disallow: /reset-password
+Disallow: /upload
+Disallow: /verify-email
+
+Sitemap: https://sonetopia.luckyabdillah.com/sitemap.xml
