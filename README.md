@@ -13,6 +13,7 @@ This is the frontend. The backend lives in [`sonetopia-api`](../sonetopia-api).
 - **Playlists, queue and player:** your own playlist covers (or a collage of the tracks' covers), shuffle, repeat, drag to reorder, a sleep timer, and a full-screen player (double-tap left or right of the cover to seek 10 seconds)
 - **Lyrics:** found automatically on [LRCLIB](https://lrclib.net) by title, artist and duration, or chosen by hand. You can also upload your own `.lrc` (synced) or `.txt` file, which wins over LRCLIB; the app explains how to write synced lyrics
 - **Animated lyrics:** several themes (including a code editor and a chat), with a stage view for full screen
+- **Sharing:** pick up to five lyric lines and share them as an image with the cover and title, or export a vertical video of any animated theme
 - **Accounts:** email and password, Google and GitHub sign-in, email verification, and password reset
 - **Seats and storage:** accounts are limited by the server (a waiting list when it is full) and each account has a storage quota. When either runs out the app explains it kindly and links to ways to support the project (`src/lib/support.ts`)
 

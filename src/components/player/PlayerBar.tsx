@@ -17,6 +17,9 @@ import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover } from "@/components/shared"
 import { useNavigate } from "react-router-dom"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { ShareButton } from "@/components/player/ShareButton"
+import { useAnimatedTheme } from "@/hooks/use-animated-theme"
+import { useCurrentLyrics } from "@/hooks/use-current-lyrics"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { NOW_PLAYING_PATH } from "@/lib/routes"
 import type { RepeatMode } from "@/lib/playback"
@@ -47,8 +50,13 @@ export function PlayerBar() {
   const navigate = useNavigate()
   const openFullPlayer = () => navigate(NOW_PLAYING_PATH)
   const isMobile = useIsMobile(640)
+  // below this the title would shrink to a few letters; the full player still has Share
+  const isTiny = useIsMobile(360)
   const barRef = useRef<HTMLDivElement>(null)
   const [scrub, setScrub] = useState<number | null>(null)
+  const [theme] = useAnimatedTheme()
+  const [shareMenuUsed, setShareMenuUsed] = useState(false)
+  const lyrics = useCurrentLyrics(shareMenuUsed)
 
   // publish the real bar height so the sidebar and page padding can stay clear of it
   useEffect(() => {
@@ -67,6 +75,16 @@ export function PlayerBar() {
 
   // the controller only exists while something is loaded
   if (!current) return null
+
+  const shareButton = (
+    <ShareButton
+      iconOnly
+      lyricsState={lyrics.state}
+      theme={theme}
+      onRetry={lyrics.retry}
+      onMenuOpen={() => setShareMenuUsed(true)}
+    />
+  )
 
   return (
     <>
@@ -120,6 +138,7 @@ export function PlayerBar() {
 
           {isMobile ? (
             <div className="flex items-center gap-1">
+              {isTiny ? null : shareButton}
               <Button
                 size="icon-lg"
                 className="rounded-full"
@@ -162,6 +181,7 @@ export function PlayerBar() {
               >
                 {volume > 0 ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
               </Button>
+              {shareButton}
               <Button
                 variant="ghost"
                 size="icon-lg"

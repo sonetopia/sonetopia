@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react"
 import { cn } from "cn"
 import {
   ChevronsUpDown,
-  Clapperboard,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -27,7 +34,6 @@ import { SeekSlider } from "@/components/player/SeekSlider"
 import { AudioCover } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
-import { ExportVideoDialog, type ExportJob } from "@/components/player/ExportVideoDialog"
 import { AnimatedLyricsStage } from "@/components/player/animated-lyrics/themes"
 import {
   ANIMATED_THEMES,
@@ -35,21 +41,16 @@ import {
   splitLyricSections,
   type AnimatedThemeId,
 } from "@/lib/animated-lyrics"
-import { formatDuration, useLibrary, type Track } from "@/lib/library"
-import { activeLineIndex, useLyrics, type LyricLine } from "@/lib/lyrics"
-import { loadJSON, saveJSON } from "@/lib/persist"
+import { formatDuration, type Track } from "@/lib/library"
+import { activeLineIndex, type LyricLine, type LyricsState } from "@/lib/lyrics"
 import { useSmoothPosition } from "@/lib/use-smooth-position"
+import { isThemeId } from "@/hooks/use-animated-theme"
 import { useIdle } from "@/hooks/use-idle"
 import { toggleFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
-import { targetOwnsKey } from "@/lib/shortcuts"
+import { hasOpenOverlay, targetOwnsKey } from "@/lib/shortcuts"
 
-const THEME_STORAGE_KEY = "sonetopia:lyrics-theme"
 const DOCK_IDLE_MS = 3000
 const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : "0:00")
-
-function isThemeId(value: unknown): value is AnimatedThemeId {
-  return ANIMATED_THEMES.some((item) => item.id === value)
-}
 
 /**
  * Owns the 60fps smoothed clock so only the stage re-renders every frame; themes that only
@@ -96,42 +97,31 @@ function StageMessage({ children }: { children: ReactNode }) {
   )
 }
 
-export function AnimatedLyricsView() {
+export function AnimatedLyricsView({
+  state,
+  retry,
+  theme,
+  setTheme,
+}: {
+  state: LyricsState
+  retry: () => void
+  theme: AnimatedThemeId
+  setTheme: Dispatch<SetStateAction<AnimatedThemeId>>
+}) {
   const { current, isPlaying, position, duration, toggle, next, previous, seek } = usePlayer()
-  const { setTrackLyrics } = useLibrary()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [exportJob, setExportJob] = useState<ExportJob | null>(null)
-  const exportOpen = exportJob !== null
   const [scrub, setScrub] = useState<number | null>(null)
   const [dockHovered, setDockHovered] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const isFullscreen = useIsFullscreen()
-  const [theme, setTheme] = useState<AnimatedThemeId>(() => {
-    const saved = loadJSON<unknown>(THEME_STORAGE_KEY, "winning-son")
-    return isThemeId(saved) ? saved : "winning-son"
-  })
   // The dock tucks away whenever idle inside this stage (even while paused, for clean
   // screenshots); never while hovered, scrubbing, or under an open menu/dialog.
   const dockHidden = useIdle(
-    !pickerOpen && !menuOpen && !exportOpen && scrub === null && !dockHovered,
+    !pickerOpen && !menuOpen && scrub === null && !dockHovered,
     DOCK_IDLE_MS,
     stageRef
   )
-  useEffect(() => {
-    saveJSON(THEME_STORAGE_KEY, theme)
-  }, [theme])
-
-  const saveMatch = useCallback(
-    (track: Track, recordId: number) => {
-      void setTrackLyrics(track.id, { lrclibId: recordId, pinned: false }).catch(() => {
-        // not critical: the match is simply looked up again next time
-      })
-    },
-    [setTrackLyrics]
-  )
-
-  const { state, retry } = useLyrics(current, true, saveMatch)
 
   const syncedLines: LyricLine[] | null =
     state.status === "ready" &&
@@ -152,7 +142,7 @@ export function AnimatedLyricsView() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-      if (pickerOpen || menuOpen || exportOpen) return
+      if (hasOpenOverlay()) return
       // Playback keys are global (GlobalShortcuts); these only make sense on this stage.
       if (targetOwnsKey(event, event.target as Element | null)) return
 
@@ -171,7 +161,7 @@ export function AnimatedLyricsView() {
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [pickerOpen, menuOpen, exportOpen])
+  }, [setTheme])
 
   if (!current) return null
 
@@ -363,24 +353,6 @@ export function AnimatedLyricsView() {
                   ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
-              {syncedLines ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Export video"
-                  title="Export as video (beta)"
-                  onClick={() => {
-                    // the export renders its own audio; the player would only talk over it
-                    if (isPlaying) toggle()
-                    // the player has no duration until the audio loads (e.g. right after a reload)
-                    const length =
-                      duration || current.duration || syncedLines[syncedLines.length - 1].time + 5
-                    setExportJob({ track: current, lines: syncedLines, position, duration: length, theme })
-                  }}
-                >
-                  <Clapperboard className="size-4" />
-                </Button>
-              ) : null}
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -394,7 +366,6 @@ export function AnimatedLyricsView() {
           </div>
         </div>
       </div>
-      <ExportVideoDialog job={exportJob} onClose={() => setExportJob(null)} />
       <LyricsPickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}

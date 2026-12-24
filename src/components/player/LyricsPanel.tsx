@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
-import { useLibrary, type Track } from "@/lib/library"
-import { activeLineIndex, useLyrics, type LyricLine } from "@/lib/lyrics"
+import { activeLineIndex, type LyricLine, type LyricsState } from "@/lib/lyrics"
 
 function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
   const { position, seek } = usePlayer()
@@ -57,20 +56,9 @@ function Message({ children }: { children: ReactNode }) {
   )
 }
 
-export function LyricsPanel() {
+export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () => void }) {
   const { current } = usePlayer()
-  const { setTrackLyrics } = useLibrary()
   const [pickerOpen, setPickerOpen] = useState(false)
-  // Store a new automatic match, so next time the lyrics load by id in one request.
-  const saveMatch = useCallback(
-    (track: Track, recordId: number) => {
-      void setTrackLyrics(track.id, { lrclibId: recordId, pinned: false }).catch(() => {
-        // not critical: the match is simply looked up again next time
-      })
-    },
-    [setTrackLyrics]
-  )
-  const { state, retry } = useLyrics(current, true, saveMatch)
   const searchButton = (
     <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
       Search lyrics

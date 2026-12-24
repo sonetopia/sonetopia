@@ -13,12 +13,15 @@ export function ExportLyricList({
   selection,
   initialIndex,
   disabled,
+  showTimes = true,
   onTap,
 }: {
   lines: LyricLine[]
   selection: Selection | null
   initialIndex: number
   disabled: boolean
+  /** Off for lines that carry no real time. */
+  showTimes?: boolean
   onTap: (index: number) => void
 }) {
   const listRef = useRef<HTMLUListElement>(null)
@@ -56,7 +59,9 @@ export function ExportLyricList({
                   : "text-muted-foreground hover:bg-muted/60"
               )}
             >
-              <span className="w-9 shrink-0 text-xs tabular-nums opacity-70">{clock(line.time)}</span>
+              {showTimes ? (
+                <span className="w-9 shrink-0 text-xs tabular-nums opacity-70">{clock(line.time)}</span>
+              ) : null}
               <span className="min-w-0">{text}</span>
             </button>
           </li>

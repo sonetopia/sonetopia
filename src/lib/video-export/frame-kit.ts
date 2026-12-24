@@ -45,6 +45,19 @@ export type FrameInput = {
   assets: FrameAssets
 }
 
+/** Resolves to null instead of failing, so a missing picture never blocks an export. */
+export function loadImage(src: string | undefined): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const image = new Image()
+    // a cross-origin image without CORS would taint the canvas and break exporting
+    if (!src.startsWith("blob:") && !src.startsWith("data:")) image.crossOrigin = "anonymous"
+    image.onload = () => resolve(image)
+    image.onerror = () => resolve(null)
+    image.src = src
+  })
+}
+
 export function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
   if (ctx.measureText(text).width <= maxWidth) return text
   let out = text

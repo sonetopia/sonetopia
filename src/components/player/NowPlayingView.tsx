@@ -21,6 +21,7 @@ import { AudioCover, CoverPlayButton } from "@/components/shared"
 import { QueueTrackActions } from "@/components/queue/QueueTrackActions"
 import { LyricsPanel } from "@/components/player/LyricsPanel"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { ShareButton } from "@/components/player/ShareButton"
 import { useShortcutsDialog } from "@/components/shortcuts/ShortcutsDialog"
 
 const AnimatedLyricsView = lazy(() =>
@@ -28,8 +29,10 @@ const AnimatedLyricsView = lazy(() =>
     default: m.AnimatedLyricsView,
   }))
 )
+import { useAnimatedTheme } from "@/hooks/use-animated-theme"
 import { exitFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
-import { AUDIO_KINDS, formatDuration } from "@/lib/library"
+import { useCurrentLyrics } from "@/hooks/use-current-lyrics"
+import { formatDuration } from "@/lib/library"
 import type { RepeatMode } from "@/lib/playback"
 import { isNowPlayingPanel } from "@/lib/routes"
 import { hasOpenOverlay } from "@/lib/shortcuts"
@@ -93,6 +96,10 @@ export function NowPlayingView() {
     (next: typeof panel) => setSearchParams({ panel: next }, { replace: true }),
     [setSearchParams]
   )
+  const [theme, setTheme] = useAnimatedTheme()
+  const [shareMenuUsed, setShareMenuUsed] = useState(false)
+  // Loaded here once for the panels and the share button, so all of them agree.
+  const lyrics = useCurrentLyrics(panel !== "queue" || shareMenuUsed)
   // Fullscreen on the animated panel is about the stage alone: no header, no side panel.
   const focusMode = useIsFullscreen() && panel === "animated"
 
@@ -202,10 +209,15 @@ export function NowPlayingView() {
           <span className="truncate font-heading text-sm font-semibold">Sonetopia</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Badge variant="secondary">{AUDIO_KINDS[current.kind].label}</Badge>
           <Badge variant="outline" className="hidden sm:inline-flex">
             {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
           </Badge>
+          <ShareButton
+            lyricsState={lyrics.state}
+            theme={theme}
+            onRetry={lyrics.retry}
+            onMenuOpen={() => setShareMenuUsed(true)}
+          />
           <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts" onClick={openShortcuts}>
             <Keyboard />
           </Button>
@@ -217,7 +229,7 @@ export function NowPlayingView() {
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {panel === "animated" ? (
             <Suspense fallback={<div className="min-h-0 flex-1 bg-background" />}>
-              <AnimatedLyricsView />
+              <AnimatedLyricsView {...lyrics} theme={theme} setTheme={setTheme} />
             </Suspense>
           ) : (
             <section className="flex shrink-0 flex-col items-center justify-center gap-3 bg-linear-to-b from-accent/60 to-transparent p-4 text-center sm:gap-4 sm:p-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -338,10 +350,10 @@ export function NowPlayingView() {
               ) : null}
             </div>
             {panel === "lyrics" ? (
-              <LyricsPanel />
+              <LyricsPanel {...lyrics} />
             ) : panel === "animated" ? (
               <div className="hidden min-h-0 flex-1 flex-col lg:flex">
-                <LyricsPanel />
+                <LyricsPanel {...lyrics} />
               </div>
             ) : null}
             <ul

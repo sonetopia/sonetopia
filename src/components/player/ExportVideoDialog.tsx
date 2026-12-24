@@ -29,6 +29,7 @@ import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
 import { useCoverUrl } from "@/lib/covers"
 import { formatDuration, type Track } from "@/lib/library"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
+import { loadImage } from "@/lib/video-export/frame-kit"
 import {
   FRAME_HEIGHT,
   FRAME_WIDTH,
@@ -70,18 +71,6 @@ export type ExportJob = {
   position: number
   duration: number
   theme: string
-}
-
-function loadImage(src: string | undefined): Promise<HTMLImageElement | null> {
-  if (!src) return Promise.resolve(null)
-  return new Promise((resolve) => {
-    const image = new Image()
-    // a cross-origin image without CORS would taint the canvas and break recording
-    if (!src.startsWith("blob:") && !src.startsWith("data:")) image.crossOrigin = "anonymous"
-    image.onload = () => resolve(image)
-    image.onerror = () => resolve(null)
-    image.src = src
-  })
 }
 
 /** Starts at the line being sung, so the clip does not open mid-sentence. */
