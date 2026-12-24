@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { lineEnd, longEnough, rangeOf, tapLine } from "@/lib/video-export/lyric-range"
+import { endingIndex, lineEnd, longEnough, rangeOf, tapLine } from "@/lib/video-export/lyric-range"
 
 /** A line every five seconds: line `i` runs from 5i to 5i + 5. */
 const steady = Array.from({ length: 60 }, (_, i) => ({ time: i * 5, text: `line ${i}` }))
@@ -38,6 +38,37 @@ describe("rangeOf", () => {
       { time: 90, text: "next" },
     ]
     expect(rangeOf(long, { first: 0, last: 0 }, 200)).toEqual([0, 90])
+  })
+})
+
+describe("the ending", () => {
+  /** What LRCLIB sends: the last words, then an empty line where the singing stops. */
+  const closed = [
+    { time: 10, text: "first" },
+    { time: 20, text: "last" },
+    { time: 26.4, text: "" },
+  ]
+
+  it("is the empty line after the last words", () => {
+    expect(endingIndex(closed, 48.7)).toBe(2)
+  })
+
+  it("is not there when the last words run to the end, or nothing follows them", () => {
+    expect(endingIndex(closed.slice(0, 2), 48.7)).toBeNull()
+    expect(endingIndex(closed, 26.9)).toBeNull()
+    expect(endingIndex([], 48.7)).toBeNull()
+  })
+
+  it("takes the clip to the very end of the song", () => {
+    const selection = tapLine(closed, { first: 1, last: 1 }, 2, 48.7)
+    expect(selection).toEqual({ first: 1, last: 2 })
+    expect(rangeOf(closed, selection!, 48.7)).toEqual([20, 48.7])
+    // without it, the clip stops where the singing does
+    expect(rangeOf(closed, { first: 1, last: 1 }, 48.7)).toEqual([20, 27])
+  })
+
+  it("can be unselected again", () => {
+    expect(tapLine(closed, { first: 0, last: 2 }, 2, 48.7)).toEqual({ first: 0, last: 1 })
   })
 })
 

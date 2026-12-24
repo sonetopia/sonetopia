@@ -8,6 +8,19 @@ export function lineEnd(lines: LyricLine[], index: number, duration: number) {
 
 const isSung = (line: LyricLine | undefined) => Boolean(line && line.text.trim() !== "")
 
+/** Music after the last words that is too short to be worth picking, in seconds. */
+const SHORT_ENDING = 1
+
+/**
+ * The line that stands for the music after the last words, by index. Synced lyrics usually close
+ * with an empty line; when they do not, the last words already run to the end of the song.
+ */
+export function endingIndex(lines: LyricLine[], duration: number): number | null {
+  const last = lines.length - 1
+  if (last < 0 || isSung(lines[last])) return null
+  return duration - lines[last].time >= SHORT_ENDING ? last : null
+}
+
 /** The lines of a clip, by index: all of them from `first` to `last`, with no gap. */
 export type Selection = { first: number; last: number }
 
@@ -15,7 +28,8 @@ export type Selection = { first: number; last: number }
 export function rangeOf(lines: LyricLine[], { first, last }: Selection, duration: number): ClipRange {
   const whole = Math.floor(duration)
   const start = Math.min(whole, Math.max(0, Math.floor(lines[first].time)))
-  const end = Math.min(whole, lineEnd(lines, last, duration))
+  // whole seconds, except that the end of the song is not cut short
+  const end = last === lines.length - 1 ? duration : Math.min(whole, lineEnd(lines, last, duration))
   return [start, end]
 }
 

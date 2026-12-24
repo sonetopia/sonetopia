@@ -5,13 +5,14 @@ import { clock } from "@/lib/video-export/frame-kit"
 import type { Selection } from "@/lib/video-export/lyric-range"
 
 /**
- * Every lyric line, with the selected ones highlighted. It opens scrolled to `initialIndex` and
+ * Every line with words, with the selected ones highlighted. It opens scrolled to `initialIndex` and
  * then stays where the person scrolled it.
  */
 export function ExportLyricList({
   lines,
   selection,
   initialIndex,
+  endingIndex = null,
   disabled,
   showTimes = true,
   onTap,
@@ -19,6 +20,8 @@ export function ExportLyricList({
   lines: LyricLine[]
   selection: Selection | null
   initialIndex: number
+  /** The empty line that stands for the music after the last words; it can be picked too. */
+  endingIndex?: number | null
   disabled: boolean
   /** Off for lines that carry no real time. */
   showTimes?: boolean
@@ -41,7 +44,7 @@ export function ExportLyricList({
       className="scrollbar-none relative min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto rounded-lg border"
     >
       {lines.map((line, index) => {
-        const text = line.text.trim()
+        const text = line.text.trim() || (index === endingIndex ? "♪ Until the end of the song" : "")
         if (!text) return null
         const selected = selection !== null && index >= selection.first && index <= selection.last
         return (

@@ -40,7 +40,13 @@ import {
   type FrameAssets,
   type ResolutionId,
 } from "@/lib/video-export/frames"
-import { longEnough, rangeOf, tapLine, type Selection } from "@/lib/video-export/lyric-range"
+import {
+  endingIndex,
+  longEnough,
+  rangeOf,
+  tapLine,
+  type Selection,
+} from "@/lib/video-export/lyric-range"
 import {
   MIN_CLIP_SECONDS,
   clampRange,
@@ -583,6 +589,7 @@ function ExportBody({
                 lines={lines}
                 selection={selection}
                 initialIndex={selection?.first ?? playing}
+                endingIndex={endingIndex(lines, duration)}
                 disabled={busy}
                 onTap={(index) => pickSelection(tapLine(lines, selection, index, duration))}
               />
