@@ -1,3 +1,5 @@
+import type { Ratio } from "@/lib/video-export/frame-kit"
+
 /**
  * Finished videos kept in this browser: the storage is the person's own, so nothing here expires
  * and there is no count limit. Nothing goes to the server and nothing counts against the quota.
@@ -12,6 +14,8 @@ export type SavedExport = {
   artist: string
   /** Animated lyrics theme the video was made with. */
   theme: string
+  /** Missing on videos made when they were all 9:16. */
+  ratio?: Ratio
   /** Length of the clip, in seconds. */
   seconds: number
   name: string

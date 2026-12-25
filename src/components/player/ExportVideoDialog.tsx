@@ -35,15 +35,16 @@ import { formatDuration, type Track } from "@/lib/library"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
 import { loadImage } from "@/lib/video-export/frame-kit"
 import {
-  FRAME_HEIGHT,
-  FRAME_WIDTH,
+  GRIDS,
   RESOLUTIONS,
   closingOf,
   drawFrame,
   loadFrameFonts,
   releaseFrames,
+  sizeOf,
   type ExportThemeId,
   type FrameAssets,
+  type Ratio,
   type ResolutionId,
 } from "@/lib/video-export/frames"
 import {
@@ -69,11 +70,38 @@ const DEFAULT_CLIP_SECONDS = 30
 const OPENING_PREVIEW_AT = 2
 /**
  * On a desktop the two sides are as tall as each other, so the screen never needs to scroll. The
- * dialog is at most 92svh tall; 17rem is what the header, the status line and the footer take.
+ * dialog is at most 92svh tall; 17rem is what the header, the status line and the footer take. It
+ * is the same size for both shapes, or it would jump whenever the other one is picked.
  */
 const DESKTOP_HEIGHT = "md:h-[min(max(calc(92svh_-_17rem),15rem),640px)]"
-/** The preview is 9:16, so its width follows from the height above. */
-const DESKTOP_PREVIEW_WIDTH = "md:w-[min(max(calc((92svh_-_17rem)*0.5625),8.4375rem),360px)]"
+/** Wider in a tall window: a wide preview needs that to be as tall as its side (23.5rem is the rest). */
+const DESKTOP_WIDTH = "md:max-w-[clamp(56rem,calc((92svh_-_21.5rem)*1.7778_+_23.5rem),68rem)]"
+/**
+ * A tall preview fills its side and gets its width from the height. A wide one is far shorter, so
+ * the settings go under it (4.5rem with the gap), and the lyrics get at least 20rem next to it.
+ */
+const DESKTOP_LAYOUT: Record<Ratio, string> = {
+  "9:16": cn(
+    "md:grid-cols-[min(max(calc((92svh_-_17rem)*0.5625),8.4375rem),360px)_minmax(0,1fr)]",
+    "md:grid-rows-[auto_auto_minmax(0,1fr)]",
+    "md:[grid-template-areas:'preview_clip'_'preview_settings'_'preview_lyrics']"
+  ),
+  "16:9": cn(
+    "md:grid-cols-[min(max(calc((92svh_-_21.5rem)*1.7778),18.5rem),max(58%,calc(100%_-_21.5rem)))_minmax(0,1fr)]",
+    "md:grid-rows-[auto_minmax(0,1fr)]",
+    "md:[grid-template-areas:'preview_clip'_'preview_lyrics']"
+  ),
+}
+/** A wide preview shares its side with the settings: they start where the picture ends. */
+const DESKTOP_SETTINGS: Record<Ratio, string> = {
+  "9:16": "md:[grid-area:settings]",
+  "16:9": "md:mt-[calc(56.25%_+_1rem)] md:self-start md:[grid-area:preview]",
+}
+/** Fits the picture in the pane, by its height or by its width. */
+const PREVIEW_SHAPE: Record<Ratio, string> = {
+  "9:16": "aspect-9/16 h-full max-h-full max-w-full",
+  "16:9": "aspect-video max-h-full w-full",
+}
 
 const TABS = [
   { value: "options", label: "Options" },
@@ -124,10 +152,16 @@ function remember(patch: Partial<Omit<Saved, "trackId">>) {
   if (saved) saved = { ...saved, ...patch }
 }
 
-/** The size picked last time, so it does not have to be chosen again for every video. */
+/** The shape and size picked last time, so they do not have to be chosen again for every video. */
+let savedRatio: Ratio = "9:16"
 let savedResolution: ResolutionId = "1080p"
 
-const RESOLUTION_OPTIONS = RESOLUTIONS.map(({ id, label }) => ({ value: id, label }))
+const RATIO_OPTIONS: { value: Ratio; label: string }[] = [
+  { value: "9:16", label: "9:16" },
+  { value: "16:9", label: "16:9" },
+]
+const RATIO_NAME: Record<Ratio, string> = { "9:16": "Phone", "16:9": "Desktop" }
+const RESOLUTION_OPTIONS = RESOLUTIONS.map(({ id }) => ({ value: id, label: id }))
 
 export function ExportVideoDialog({
   job,
@@ -166,7 +200,12 @@ export function ExportVideoDialog({
       }}
       disablePointerDismissal
     >
-      <DialogContent className="flex h-[92svh] max-h-[92svh] flex-col overflow-hidden md:h-auto md:max-w-4xl">
+      <DialogContent
+        className={cn(
+          "flex h-[92svh] max-h-[92svh] flex-col overflow-hidden md:h-auto",
+          DESKTOP_WIDTH
+        )}
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>Export video</DialogTitle>
           <DialogDescription className="truncate">
@@ -193,6 +232,30 @@ export function ExportVideoDialog({
         />
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** A setting with a few fixed options, and what the picked one means next to its name. */
+function Choice<T extends string>({
+  label,
+  note,
+  ...control
+}: {
+  label: string
+  note: string
+  value: T
+  onValueChange: (value: T) => void
+  options: readonly { value: T; label: string }[]
+  disabled: boolean
+}) {
+  return (
+    <div className="min-w-0 space-y-2">
+      <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <span>{label}</span>
+        <span className="tabular-nums">{note}</span>
+      </div>
+      <SegmentedControl aria-label={label} className="flex w-full" {...control} />
+    </div>
   )
 }
 
@@ -233,7 +296,9 @@ function ExportBody({
   const [status, setRawStatus] = useState<Status>({ kind: "idle" })
   const [tab, setTab] = useState<Tab>("options")
   const [resolution, setResolution] = useState<ResolutionId>(savedResolution)
-  const size = RESOLUTIONS.find((item) => item.id === resolution) ?? RESOLUTIONS[0]
+  const [ratio, setRatio] = useState<Ratio>(savedRatio)
+  const size = sizeOf(resolution, ratio)
+  const grid = GRIDS[ratio]
   const [previewing, setPreviewing] = useState(false)
   const previewRef = useRef<HTMLAudioElement | null>(null)
   const frameRef = useRef<(time: number) => void>(() => {})
@@ -298,6 +363,7 @@ function ExportBody({
     if (!ctx || !assets) return
     drawFrame(ctx, {
       theme,
+      ratio,
       lines,
       time,
       duration,
@@ -405,6 +471,12 @@ function ExportBody({
     remember({ seed: next })
   }
 
+  function pickRatio(next: Ratio) {
+    edited()
+    savedRatio = next
+    setRatio(next)
+  }
+
   function pickResolution(next: ResolutionId) {
     savedResolution = next
     setResolution(next)
@@ -473,13 +545,14 @@ function ExportBody({
         try {
           blob = await recordClip({ ...options, context })
         } finally {
-          canvas.width = FRAME_WIDTH
-          canvas.height = FRAME_HEIGHT
+          canvas.width = grid.width
+          canvas.height = grid.height
         }
       }
       const extension = blob.type.includes("mp4") ? "mp4" : "webm"
       const base = track.title.replace(/[\\/:*?"<>|]+/g, "").trim() || "sonetopia"
-      const name = `${base} (${theme}, ${size.id}).${extension}`
+      const shape = ratio === "9:16" ? "" : `, ${ratio.replace(":", "x")}`
+      const name = `${base} (${theme}, ${resolution}${shape}).${extension}`
       const file = new File([blob], name, { type: blob.type })
       setStatus({ kind: "done", file, url: URL.createObjectURL(blob), stored: null })
       const stored = await saveExport({
@@ -487,6 +560,7 @@ function ExportBody({
         title: track.title,
         artist: track.artist,
         theme,
+        ratio,
         seconds: closing.end - start,
         name,
         blob,
@@ -519,51 +593,46 @@ function ExportBody({
         className="flex w-full shrink-0 md:hidden"
       />
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-none md:flex-row md:gap-6">
-        {/* On a phone the two panes take turns; on a desktop they sit side by side. */}
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 flex-col gap-4 md:grid md:flex-none md:gap-x-6",
+          DESKTOP_HEIGHT,
+          DESKTOP_LAYOUT[ratio]
+        )}
+      >
+        {/* On a phone the preview and the options take turns; on a desktop all of it shows at once. */}
         <div
           className={cn(
-            "min-h-0 flex-1 flex-col gap-3 md:flex md:flex-none md:shrink-0",
-            DESKTOP_PREVIEW_WIDTH,
+            "min-h-0 flex-1 items-start justify-center md:flex md:[grid-area:preview]",
             tab === "export" ? "flex" : "hidden"
           )}
         >
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 items-start justify-center md:flex-none md:items-center",
-              DESKTOP_HEIGHT
-            )}
-          >
-            {status.kind === "done" ? (
-              <video
-                src={status.url}
-                controls
-                playsInline
-                className="aspect-9/16 h-full max-h-full max-w-full rounded-lg bg-black"
-              />
-            ) : null}
-            <canvas
-              ref={canvasRef}
-              width={FRAME_WIDTH}
-              height={FRAME_HEIGHT}
-              aria-label="Video preview"
-              className={
-                status.kind === "done"
-                  ? "hidden"
-                  : "aspect-9/16 h-full max-h-full max-w-full rounded-lg border"
-              }
+          {status.kind === "done" ? (
+            <video
+              src={status.url}
+              controls
+              playsInline
+              className={cn("rounded-lg bg-black", PREVIEW_SHAPE[ratio])}
             />
-          </div>
+          ) : null}
+          <canvas
+            ref={canvasRef}
+            width={grid.width}
+            height={grid.height}
+            aria-label="Video preview"
+            className={
+              status.kind === "done" ? "hidden" : cn("rounded-lg border", PREVIEW_SHAPE[ratio])
+            }
+          />
         </div>
 
         <div
           className={cn(
-            "min-h-0 min-w-0 flex-1 flex-col gap-4 md:flex",
-            DESKTOP_HEIGHT,
+            "min-h-0 min-w-0 flex-1 flex-col gap-4 md:contents",
             tab === "options" ? "flex" : "hidden"
           )}
         >
-          <div className="shrink-0 space-y-3">
+          <div className="shrink-0 space-y-3 md:[grid-area:clip]">
             <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
               <span>Clip</span>
               <span className="truncate">
@@ -607,25 +676,28 @@ function ExportBody({
             )}
           </div>
 
-          <div className="shrink-0 space-y-2">
-            <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-              <span>Resolution</span>
-              <span className="tabular-nums">
-                {size.width}×{size.height}
-              </span>
-            </div>
-            <SegmentedControl
-              aria-label="Resolution"
+          <div className={cn("grid shrink-0 grid-cols-[2fr_3fr] gap-3", DESKTOP_SETTINGS[ratio])}>
+            <Choice
+              label="Ratio"
+              note={RATIO_NAME[ratio]}
+              value={ratio}
+              onValueChange={pickRatio}
+              options={RATIO_OPTIONS}
+              disabled={busy}
+            />
+            <Choice
+              label="Resolution"
+              note={`${size.width}×${size.height}`}
               value={resolution}
               onValueChange={pickResolution}
               options={RESOLUTION_OPTIONS}
               disabled={busy}
-              className="flex w-full"
             />
           </div>
 
           {hasLyrics ? (
-            <div className="flex min-h-0 flex-1 flex-col gap-2">
+            // the list takes the room there is and never asks for more, however long the song
+            <div className="flex min-h-0 flex-1 flex-col gap-2 md:contain-size md:[grid-area:lyrics]">
               <div className="flex h-6 items-center justify-between gap-3 text-xs text-muted-foreground">
                 <span>
                   {!range

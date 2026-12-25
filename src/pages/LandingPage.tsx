@@ -61,7 +61,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
     ? {
         icon: Clapperboard,
         title: "Turn a lyric into a video",
-        body: "Pick the lines you like and export a vertical clip, in 1080p, 720p or 480p. It is made and kept on your own device, so nothing is uploaded.",
+        body: "Pick the lines you like and export a clip for a phone or a desktop, up to 1080p. It is made and kept on your own device, so nothing is uploaded.",
       }
     : {
         icon: Image,

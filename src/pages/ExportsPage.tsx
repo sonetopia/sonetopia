@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { Clapperboard, Download, Share2, Trash2 } from "lucide-react"
+import { cn } from "cn"
 import { EmptyState, PageHeader } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirmation-dialog"
@@ -141,7 +142,10 @@ function ExportCard({ item, onDelete }: { item: SavedExport; onDelete: () => voi
         controls
         playsInline
         preload="metadata"
-        className="mx-auto aspect-9/16 max-h-[60svh] w-full rounded-lg bg-black object-contain"
+        className={cn(
+          "m-auto max-h-[60svh] w-full rounded-lg bg-black object-contain",
+          item.ratio === "16:9" ? "aspect-video" : "aspect-9/16"
+        )}
       />
       <div className="min-w-0 space-y-0.5">
         <p className="truncate text-sm font-medium">{item.title}</p>

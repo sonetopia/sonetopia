@@ -1,14 +1,13 @@
 import { glitchText, hashText, lineProgressAt } from "@/lib/animated-lyrics"
 import { activeLineIndex } from "@/lib/lyrics"
 import {
-  FRAME_HEIGHT,
-  FRAME_WIDTH,
   SANS,
   VT,
   drawLogo,
   ellipsize,
   layoutWords,
   type FrameInput,
+  type Grid,
 } from "@/lib/video-export/frame-kit"
 
 /** One word per line is "wrong": it bleeds red and flickers. */
@@ -29,20 +28,22 @@ function osdTime(seconds: number) {
 /** Found-footage VHS: each line arrives as noise and tunes in. */
 export function drawDistorted(
   ctx: CanvasRenderingContext2D,
-  { lines, time, duration, assets }: FrameInput
+  { lines, time, duration, assets }: FrameInput,
+  { width, height, top, bottom, wide }: Grid
 ) {
+  const [midX, midY] = [width / 2, height / 2]
   ctx.fillStyle = "#08070a"
-  ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
-  const glow = ctx.createRadialGradient(360, 640, 0, 360, 640, 640)
+  ctx.fillRect(0, 0, width, height)
+  const glow = ctx.createRadialGradient(midX, midY, 0, midX, midY, 640)
   glow.addColorStop(0, "rgba(110,10,28,0.22)")
   glow.addColorStop(1, "rgba(110,10,28,0)")
   ctx.fillStyle = glow
-  ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  ctx.fillRect(0, 0, width, height)
 
   // the logo as a ghost on the tape, split into the same red and cyan as the text
-  const ghost = 540
-  const ghostX = (FRAME_WIDTH - ghost) / 2
-  const ghostY = 640 - ghost / 2
+  const ghost = wide ? 446 : 540
+  const ghostX = midX - ghost / 2
+  const ghostY = midY - ghost / 2
   ctx.globalAlpha = 0.05
   drawLogo(ctx, assets.logo, ghostX - 7, ghostY, ghost, "#ff2050")
   drawLogo(ctx, assets.logo, ghostX + 7, ghostY, ghost, "#00dcff")
@@ -67,15 +68,22 @@ export function drawDistorted(
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(255,255,255,0.13)"
   ctx.font = `600 24px ${SANS}`
-  ctx.fillText(ellipsize(ctx, previous.toUpperCase(), 600), FRAME_WIDTH / 2, 560)
+  ctx.fillText(ellipsize(ctx, previous.toUpperCase(), wide ? 900 : 600), midX, wide ? 218 : 560)
 
+  const centerY = wide ? 372 : 700
   if (shown) {
     const words = shown.split(" ")
-    ctx.font = `800 60px ${SANS}`
     const measure = (t: string) => ctx.measureText(t).width
-    const rows = layoutWords(measure, words, 610)
-    const lineHeight = 74
-    const centerY = 700
+    let size = wide ? 66 : 60
+    ctx.font = `800 ${size}px ${SANS}`
+    let rows = layoutWords(measure, words, wide ? 1040 : 610)
+    // a wide video has no room for a fourth row
+    while (wide && rows.length > 3 && size > 42) {
+      size -= 6
+      ctx.font = `800 ${size}px ${SANS}`
+      rows = layoutWords(measure, words, 1040)
+    }
+    const lineHeight = wide ? size * 1.22 : 74
     const first = centerY - ((rows.length - 1) * lineHeight) / 2
     const seed = active
 
@@ -83,16 +91,16 @@ export function drawDistorted(
       ctx.save()
       if (bandOnly) {
         const band = 40 + (hashText(`b${tick}`) % 45)
-        const top = first - lineHeight / 2 + ((rows.length * lineHeight) * band) / 100
+        const tear = first - lineHeight / 2 + ((rows.length * lineHeight) * band) / 100
         ctx.beginPath()
-        ctx.rect(0, top, FRAME_WIDTH, 34)
+        ctx.rect(0, tear, width, 34)
         ctx.clip()
       }
       ctx.textAlign = "left"
       rows.forEach((row, rowIndex) => {
         const gap = measure(" ")
         const total = row.reduce((sum, i) => sum + measure(words[i]), 0) + gap * (row.length - 1)
-        let x = (FRAME_WIDTH - total) / 2 + dx
+        let x = midX - total / 2 + dx
         row.forEach((wordIndex) => {
           const isHaunted = wordIndex === haunted
           const flicker = isHaunted && Math.sin(time * 40) > -0.4
@@ -119,45 +127,46 @@ export function drawDistorted(
   } else {
     ctx.fillStyle = "rgba(255,255,255,0.45)"
     ctx.font = `400 46px ${VT}`
-    ctx.fillText("NO SIGNAL", FRAME_WIDTH / 2, 700)
+    ctx.fillText("NO SIGNAL", midX, centerY)
   }
 
   // grain, scanlines, tracking band, vignette
   ctx.fillStyle = "rgba(255,255,255,0.07)"
   for (let i = 0; i < 220; i++) {
     const h = Math.abs(Math.imul(tick + 1, 2654435761) ^ Math.imul(i + 5, 1597334677))
-    ctx.fillRect(h % FRAME_WIDTH, (h >> 10) % FRAME_HEIGHT, 3, 2)
+    ctx.fillRect(h % width, (h >> 10) % height, 3, 2)
   }
   ctx.fillStyle = "rgba(0,0,0,0.14)"
-  for (let line = 0; line < FRAME_HEIGHT; line += 4) ctx.fillRect(0, line, FRAME_WIDTH, 1.5)
-  const bandY = ((time * 160) % (FRAME_HEIGHT + 260)) - 200
+  for (let line = 0; line < height; line += 4) ctx.fillRect(0, line, width, 1.5)
+  const bandY = ((time * 160) % (height + 260)) - 200
   const band = ctx.createLinearGradient(0, bandY, 0, bandY + 200)
   band.addColorStop(0, "rgba(255,255,255,0)")
   band.addColorStop(0.5, "rgba(255,255,255,0.05)")
   band.addColorStop(1, "rgba(255,255,255,0)")
   ctx.fillStyle = band
-  ctx.fillRect(0, bandY, FRAME_WIDTH, 200)
-  const vignette = ctx.createRadialGradient(360, 640, 330, 360, 640, 820)
+  ctx.fillRect(0, bandY, width, 200)
+  const vignette = ctx.createRadialGradient(midX, midY, 330, midX, midY, 820)
   vignette.addColorStop(0, "rgba(0,0,0,0)")
   vignette.addColorStop(1, "rgba(0,0,0,0.85)")
   ctx.fillStyle = vignette
-  ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  ctx.fillRect(0, 0, width, height)
 
   // on-screen display, kept inside the safe zone
+  const [upper, lower] = wide ? [top + 18, bottom - 18] : [318, 990]
   ctx.font = `400 34px ${VT}`
   ctx.fillStyle = "rgba(255,255,255,0.7)"
   ctx.shadowColor = "rgba(255,255,255,0.35)"
   ctx.shadowBlur = 6
   ctx.textAlign = "left"
-  ctx.fillText("PLAY ▶", 44, 318)
+  ctx.fillText("PLAY ▶", 44, upper)
   ctx.textAlign = "center"
-  ctx.fillText("SONETOPIA", FRAME_WIDTH / 2, 318)
+  ctx.fillText("SONETOPIA", midX, upper)
   ctx.textAlign = "left"
-  ctx.fillText(`SP ${osdTime(time)}`, 44, 990)
+  ctx.fillText(`SP ${osdTime(time)}`, 44, lower)
   ctx.textAlign = "right"
-  ctx.fillText("AM 3:33", FRAME_WIDTH - 44, 990)
+  ctx.fillText("AM 3:33", width - 44, lower)
   ctx.fillStyle = Math.sin(time * 6) > -0.5 ? "rgba(255,42,79,0.85)" : "rgba(255,42,79,0.3)"
-  ctx.fillText("● REC", FRAME_WIDTH - 44, 318)
+  ctx.fillText("● REC", width - 44, upper)
   ctx.shadowBlur = 0
   ctx.textAlign = "center"
 }

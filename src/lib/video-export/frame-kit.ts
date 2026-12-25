@@ -2,24 +2,42 @@ import type { AnimatedThemeId } from "@/lib/animated-lyrics"
 import type { Clip } from "@/lib/cinematic/scene"
 import type { LyricLine } from "@/lib/lyrics"
 
-// 9:16. The themes draw on this 720×1280 grid whatever the export size is; `drawFrame` scales it.
-export const FRAME_WIDTH = 720
-export const FRAME_HEIGHT = 1280
+/** The shapes a video comes in: for a phone and for a desktop. */
+export type Ratio = "9:16" | "16:9"
+
+/** What a theme draws on, whatever the export size is; `drawFrame` scales it. */
+export type Grid = {
+  width: number
+  height: number
+  /** Everything that matters stays between these two lines. */
+  top: number
+  bottom: number
+  wide: boolean
+}
+
+export const GRIDS: Record<Ratio, Grid> = {
+  // Instagram and TikTok cover roughly the top 14% and the bottom 20% of a story with their own
+  // buttons and captions
+  "9:16": { width: 720, height: 1280, top: 180, bottom: 1024, wide: false },
+  // nothing covers a wide video, so this is only a margin
+  "16:9": { width: 1280, height: 720, top: 36, bottom: 684, wide: true },
+}
 
 /** Export sizes. A bigger one is sharper but takes longer to encode and makes a bigger file. */
 export const RESOLUTIONS = [
-  { id: "1080p", label: "1080p", width: 1080, height: 1920, bitrate: 8_000_000 },
-  { id: "720p", label: "720p", width: 720, height: 1280, bitrate: 5_000_000 },
-  { id: "480p", label: "480p", width: 480, height: 854, bitrate: 2_500_000 },
+  { id: "1080p", short: 1080, long: 1920, bitrate: 8_000_000 },
+  { id: "720p", short: 720, long: 1280, bitrate: 5_000_000 },
+  { id: "480p", short: 480, long: 854, bitrate: 2_500_000 },
 ] as const
 export type ResolutionId = (typeof RESOLUTIONS)[number]["id"]
 
-/**
- * Instagram and TikTok cover roughly the top 14% and the bottom 20% of a story with their own
- * buttons and captions. Everything that matters stays between these two lines.
- */
-export const SAFE_TOP = 180
-export const SAFE_BOTTOM = 1024
+/** The size of a video in pixels, and the bits per second it gets. */
+export function sizeOf(id: ResolutionId, ratio: Ratio) {
+  const { short, long, bitrate } = RESOLUTIONS.find((item) => item.id === id) ?? RESOLUTIONS[0]
+  return GRIDS[ratio].wide
+    ? { width: long, height: short, bitrate }
+    : { width: short, height: long, bitrate }
+}
 
 export const DOODLE = '"Shantell Sans", "Segoe Print", cursive'
 export const SANS = '"Geist Variable", system-ui, sans-serif'
@@ -34,6 +52,7 @@ export type FrameAssets = {
 
 export type FrameInput = {
   theme: AnimatedThemeId
+  ratio: Ratio
   lines: LyricLine[]
   /** Seconds into the song. */
   time: number
@@ -73,11 +92,12 @@ export function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth:
 export function drawLines(
   ctx: CanvasRenderingContext2D,
   lines: string[],
+  x: number,
   centerY: number,
   lineHeight: number
 ) {
   const first = centerY - ((lines.length - 1) * lineHeight) / 2
-  lines.forEach((line, i) => ctx.fillText(line, FRAME_WIDTH / 2, first + i * lineHeight))
+  lines.forEach((line, i) => ctx.fillText(line, x, first + i * lineHeight))
 }
 
 /** `m:ss`, so the canvas does not need the React-heavy library module. */
@@ -110,26 +130,30 @@ export function layoutWords(
   return rows
 }
 
-const blurred = new WeakMap<HTMLImageElement, HTMLCanvasElement>()
+const blurred = {
+  tall: new WeakMap<HTMLImageElement, HTMLCanvasElement>(),
+  wide: new WeakMap<HTMLImageElement, HTMLCanvasElement>(),
+}
 
 /**
  * A cover shrunk to a few dozen pixels. Drawn big again it is a soft blur, which, unlike
  * `ctx.filter`, also works in Safari.
  */
-export function blurredCover(image: HTMLImageElement) {
-  const cached = blurred.get(image)
+export function blurredCover(image: HTMLImageElement, wide: boolean) {
+  const known = wide ? blurred.wide : blurred.tall
+  const cached = known.get(image)
   if (cached) return cached
   const small = document.createElement("canvas")
-  small.width = 36
-  small.height = 64
+  small.width = wide ? 64 : 36
+  small.height = wide ? 36 : 64
   const ctx = small.getContext("2d")
   if (ctx) {
     ctx.imageSmoothingQuality = "high"
     const { naturalWidth: w, naturalHeight: h } = image
     const side = Math.min(w, h)
-    ctx.drawImage(image, (w - side) / 2, (h - side) / 2, side, side, -14, 0, 64, 64)
+    ctx.drawImage(image, (w - side) / 2, (h - side) / 2, side, side, wide ? 0 : -14, wide ? -14 : 0, 64, 64)
   }
-  blurred.set(image, small)
+  known.set(image, small)
   return small
 }
 

@@ -8,12 +8,11 @@ import {
 } from "@/lib/animated-lyrics"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
 import {
-  FRAME_HEIGHT,
-  FRAME_WIDTH,
   MONO,
   drawLogo,
   ellipsize,
   type FrameInput,
+  type Grid,
 } from "@/lib/video-export/frame-kit"
 
 const COLOR: Record<CodeTokenKind, string> = {
@@ -61,15 +60,16 @@ function glyphsOf(row: CodeRow, limit = Infinity): Glyph[] {
 /** A code editor typing the lyric out as a statement, in the Tokyo Night colours. */
 export function drawCode(
   ctx: CanvasRenderingContext2D,
-  { lines, time, duration, title, artist, assets }: FrameInput
+  { lines, time, duration, title, artist, assets }: FrameInput,
+  grid: Grid
 ) {
   ctx.fillStyle = "#0e0e14"
-  ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  ctx.fillRect(0, 0, grid.width, grid.height)
 
-  const x = 32
-  const y = 296
-  const width = FRAME_WIDTH - 64
-  const bottom = 1004
+  const x = grid.wide ? 96 : 32
+  const y = grid.wide ? grid.top : 296
+  const width = grid.width - x * 2
+  const bottom = grid.wide ? grid.bottom : 1004
   const barHeight = 46
   const tabHeight = 42
   const statusHeight = 40

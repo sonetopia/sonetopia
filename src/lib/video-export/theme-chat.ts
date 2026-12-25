@@ -1,14 +1,12 @@
 import { lineProgressAt } from "@/lib/animated-lyrics"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
 import {
-  FRAME_WIDTH,
-  FRAME_HEIGHT,
-  SAFE_TOP,
   SANS,
   clock,
   drawLogo,
   ellipsize,
   type FrameInput,
+  type Grid,
 } from "@/lib/video-export/frame-kit"
 import { wrapText } from "@/lib/video-export/range"
 
@@ -38,6 +36,7 @@ function sidesFor(lines: LyricLine[]) {
 
 /** The chat theme's colours, matching the app's light and dark palettes. */
 const LIGHT = {
+  desk: "#efe6de",
   bg: "#fffaf7",
   bar: "#f7efe8",
   ink: "#2d241f",
@@ -52,6 +51,7 @@ const LIGHT = {
   onPrimary: "#ffffff",
 }
 const DARK: typeof LIGHT = {
+  desk: "#18120f",
   bg: "#241c17",
   bar: "#2c231d",
   ink: "#f5f1ea",
@@ -65,9 +65,10 @@ const DARK: typeof LIGHT = {
   primary: "#f49752",
   onPrimary: "#26160e",
 }
+/** Where the panel starts. */
+const BAR_TOP = 192
 /** The message list starts right under the header divider, like the live view. */
 const LIST_TOP = 394
-const LIST_BOTTOM = 868
 
 /** `#rrggbb` at a given alpha, so gradients fade without a grey fringe. */
 function withAlpha(hex: string, alpha: number) {
@@ -78,11 +79,28 @@ function withAlpha(hex: string, alpha: number) {
 /** A direct-message thread: the lyrics arrive as bubbles, the other side types in between. */
 export function drawChat(
   ctx: CanvasRenderingContext2D,
-  { lines, time, duration, title, artist, dark, assets }: FrameInput
+  { lines, time, duration, title, artist, dark, assets }: FrameInput,
+  grid: Grid
 ) {
   const c = dark ? DARK : LIGHT
-  ctx.fillStyle = c.bg
-  ctx.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  // a phone is all conversation; a desktop shows it as a window on a desk
+  const width = grid.wide ? 860 : grid.width
+  const composerTop = grid.wide ? BAR_TOP + (grid.bottom - grid.top) - 72 : 940
+  const listBottom = composerTop - 72
+  ctx.fillStyle = grid.wide ? c.desk : c.bg
+  ctx.fillRect(0, 0, grid.width, grid.height)
+  ctx.save()
+  if (grid.wide) {
+    ctx.translate((grid.width - width) / 2, grid.top - BAR_TOP)
+    ctx.beginPath()
+    ctx.roundRect(0, BAR_TOP, width, grid.bottom - grid.top, 24)
+    ctx.fillStyle = c.bg
+    ctx.fill()
+    ctx.strokeStyle = c.line
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.clip()
+  }
 
   const sides = sidesFor(lines)
   const active = activeLineIndex(lines, time)
@@ -97,18 +115,18 @@ export function drawChat(
 
   // app bar: the brand sits in the panel above the conversation
   ctx.fillStyle = c.bar
-  ctx.fillRect(0, SAFE_TOP + 12, FRAME_WIDTH, 88)
+  ctx.fillRect(0, BAR_TOP, width, 88)
   ctx.fillStyle = c.line
-  ctx.fillRect(0, SAFE_TOP + 100, FRAME_WIDTH, 2)
-  drawLogo(ctx, assets.logo, 34, SAFE_TOP + 30, 52)
+  ctx.fillRect(0, BAR_TOP + 88, width, 2)
+  drawLogo(ctx, assets.logo, 34, BAR_TOP + 18, 52)
   ctx.textAlign = "left"
   ctx.fillStyle = c.ink
   ctx.font = `700 31px ${SANS}`
-  ctx.fillText("Sonetopia", 98, SAFE_TOP + 57)
+  ctx.fillText("Sonetopia", 98, BAR_TOP + 45)
   ctx.textAlign = "right"
   ctx.fillStyle = c.faint
   ctx.font = `500 22px ${SANS}`
-  ctx.fillText("Messages", FRAME_WIDTH - 34, SAFE_TOP + 57)
+  ctx.fillText("Messages", width - 34, BAR_TOP + 45)
 
   // header
   ctx.textAlign = "left"
@@ -144,18 +162,18 @@ export function drawChat(
   ctx.fillStyle = typingSide === "left" ? c.primary : c.subtle
   ctx.fillText(typingSide === "left" ? "typing…" : "online", 128, 356)
   ctx.fillStyle = c.line
-  ctx.fillRect(0, 392, FRAME_WIDTH, 2)
+  ctx.fillRect(0, 392, width, 2)
 
   // bubbles, newest at the bottom; older ones scroll up beneath the floating date chip
   ctx.save()
   ctx.beginPath()
-  ctx.rect(0, LIST_TOP, FRAME_WIDTH, LIST_BOTTOM - LIST_TOP + 52)
+  ctx.rect(0, LIST_TOP, width, listBottom - LIST_TOP + 52)
   ctx.clip()
   ctx.font = `500 28px ${SANS}`
   const shown: number[] = []
   for (let i = active; i >= 0 && i > active - 14; i--) if (lines[i].text.trim()) shown.unshift(i)
 
-  let y = LIST_BOTTOM
+  let y = listBottom
   const entered = active >= 0 ? Math.min(1, (time - lines[active].time) / 0.18) : 1
   for (let k = shown.length - 1; k >= 0; k--) {
     const index = shown[k]
@@ -163,10 +181,10 @@ export function drawChat(
     const mine = side === "right"
     const first = sides[shown[k - 1]] !== side
     const last = sides[shown[k + 1]] !== side
-    const wrapped = wrapText((t) => ctx.measureText(t).width, lines[index].text.trim(), 470, 6)
-    const width = Math.max(...wrapped.map((t) => ctx.measureText(t).width)) + 44
+    const wrapped = wrapText((t) => ctx.measureText(t).width, lines[index].text.trim(), grid.wide ? 600 : 470, 6)
+    const bubble = Math.max(...wrapped.map((t) => ctx.measureText(t).width)) + 44
     const height = wrapped.length * 36 + 24
-    const x = mine ? FRAME_WIDTH - 36 - width : 36
+    const x = mine ? width - 36 - bubble : 36
     const label = last ? 28 : 0
     const top = y - label - height
 
@@ -181,7 +199,7 @@ export function drawChat(
     }
     ctx.fillStyle = mine ? c.primary : c.muted
     ctx.beginPath()
-    ctx.roundRect(x, top, width, height, corners)
+    ctx.roundRect(x, top, bubble, height, corners)
     ctx.fill()
     ctx.fillStyle = mine ? c.onPrimary : c.ink
     ctx.textAlign = "left"
@@ -191,7 +209,7 @@ export function drawChat(
       ctx.font = `500 19px ${SANS}`
       ctx.textAlign = mine ? "right" : "left"
       const read = mine && index !== active ? " · Read" : ""
-      ctx.fillText(`${clock(lines[index].time)}${read}`, mine ? x + width - 4 : x + 4, y - 11)
+      ctx.fillText(`${clock(lines[index].time)}${read}`, mine ? x + bubble - 4 : x + 4, y - 11)
       ctx.font = `500 28px ${SANS}`
     }
     ctx.globalAlpha = 1
@@ -205,7 +223,7 @@ export function drawChat(
   fade.addColorStop(0, withAlpha(c.bg, 1))
   fade.addColorStop(1, withAlpha(c.bg, 0))
   ctx.fillStyle = fade
-  ctx.fillRect(0, LIST_TOP, FRAME_WIDTH, 86)
+  ctx.fillRect(0, LIST_TOP, width, 86)
 
   // date chip: floats over the messages
   ctx.font = `500 20px ${SANS}`
@@ -213,33 +231,35 @@ export function drawChat(
   const chipWidth = ctx.measureText(chip).width + 36
   ctx.fillStyle = c.muted
   ctx.beginPath()
-  ctx.roundRect((FRAME_WIDTH - chipWidth) / 2, 404, chipWidth, 32, 16)
+  ctx.roundRect((width - chipWidth) / 2, 404, chipWidth, 32, 16)
   ctx.fill()
   ctx.fillStyle = c.subtle
   ctx.textAlign = "center"
-  ctx.fillText(chip, FRAME_WIDTH / 2, 421)
+  ctx.fillText(chip, width / 2, 421)
 
   // typing bubble
   if (typingSide === "left" || (active < 0 && !typingSide)) {
     ctx.fillStyle = c.muted
     ctx.beginPath()
-    ctx.roundRect(36, LIST_BOTTOM + 8, 96, 46, 24)
+    ctx.roundRect(36, listBottom + 8, 96, 46, 24)
     ctx.fill()
     ctx.fillStyle = c.dots
     for (let i = 0; i < 3; i++) {
       const bounce = Math.max(0, Math.sin(time * 9 - i * 0.9)) * 6
       ctx.beginPath()
-      ctx.arc(66 + i * 18, LIST_BOTTOM + 31 - bounce, 5, 0, Math.PI * 2)
+      ctx.arc(66 + i * 18, listBottom + 31 - bounce, 5, 0, Math.PI * 2)
       ctx.fill()
     }
   }
 
   // composer
+  const field = width - 32 - 32 - 68
+  const composerY = composerTop + 29
   ctx.fillStyle = c.composer
   ctx.strokeStyle = c.composerLine
   ctx.lineWidth = 2
   ctx.beginPath()
-  ctx.roundRect(32, 940, FRAME_WIDTH - 32 - 32 - 68, 56, 28)
+  ctx.roundRect(32, composerTop, field, 56, 28)
   ctx.fill()
   ctx.stroke()
   ctx.textAlign = "left"
@@ -249,18 +269,19 @@ export function drawChat(
   const composer = draft ? `${draft}${caret}` : `Message ${artist || "…"}…`
   ctx.save()
   ctx.beginPath()
-  ctx.rect(32, 940, FRAME_WIDTH - 32 - 32 - 68, 56)
+  ctx.rect(32, composerTop, field, 56)
   ctx.clip()
   // a long draft scrolls so the end being typed stays visible
-  const overflow = Math.max(0, ctx.measureText(composer).width - (FRAME_WIDTH - 32 - 32 - 68 - 44))
-  ctx.fillText(composer, 54 - overflow, 969)
+  const overflow = Math.max(0, ctx.measureText(composer).width - (field - 44))
+  ctx.fillText(composer, 54 - overflow, composerY)
   ctx.restore()
   ctx.fillStyle = draft ? c.primary : c.muted
   ctx.beginPath()
-  ctx.arc(FRAME_WIDTH - 32 - 28, 968, 28, 0, Math.PI * 2)
+  ctx.arc(width - 32 - 28, composerY - 1, 28, 0, Math.PI * 2)
   ctx.fill()
   ctx.fillStyle = draft ? c.onPrimary : c.subtle
   ctx.textAlign = "center"
   ctx.font = `600 28px ${SANS}`
-  ctx.fillText("↑", FRAME_WIDTH - 32 - 28, 969)
+  ctx.fillText("↑", width - 32 - 28, composerY)
+  ctx.restore()
 }
