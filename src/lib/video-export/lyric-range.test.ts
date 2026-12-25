@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { endingIndex, lineEnd, longEnough, rangeOf, tapLine } from "@/lib/video-export/lyric-range"
+import {
+  OPENING,
+  endingIndex,
+  hasOpening,
+  lineEnd,
+  longEnough,
+  rangeOf,
+  tapLine,
+  wholeSong,
+} from "@/lib/video-export/lyric-range"
 
 /** A line every five seconds: line `i` runs from 5i to 5i + 5. */
 const steady = Array.from({ length: 60 }, (_, i) => ({ time: i * 5, text: `line ${i}` }))
@@ -69,6 +78,56 @@ describe("the ending", () => {
 
   it("can be unselected again", () => {
     expect(tapLine(closed, { first: 0, last: 2 }, 2, 48.7)).toEqual({ first: 0, last: 1 })
+  })
+})
+
+describe("the opening", () => {
+  const song = [
+    { time: 0, text: "" },
+    { time: 12.6, text: "first" },
+    { time: 20, text: "second" },
+    { time: 26.4, text: "" },
+  ]
+
+  it("is the music before the first words, if there is any", () => {
+    expect(hasOpening(song)).toBe(true)
+    expect(hasOpening([{ time: 0.4, text: "at once" }])).toBe(false)
+    expect(hasOpening([{ time: -1.5, text: "shifted" }])).toBe(false)
+    expect(hasOpening([])).toBe(false)
+  })
+
+  it("starts the clip at the very first second", () => {
+    const selection = tapLine(song, { first: 1, last: 2 }, OPENING, 48.7)
+    expect(selection).toEqual({ first: OPENING, last: 2 })
+    expect(rangeOf(song, selection!, 48.7)).toEqual([0, 27])
+  })
+
+  it("can be picked first, and stretched from there", () => {
+    const opening = tapLine(song, null, OPENING, 48.7)
+    // up to the first words, not to the empty line at 0:00
+    expect(rangeOf(song, opening!, 48.7)).toEqual([0, 13])
+    expect(tapLine(song, opening, 2, 48.7)).toEqual({ first: OPENING, last: 2 })
+  })
+
+  it("can be unselected on its own", () => {
+    expect(tapLine(song, { first: OPENING, last: 3 }, OPENING, 48.7)).toEqual({ first: 1, last: 3 })
+    expect(tapLine(song, { first: OPENING, last: OPENING }, OPENING, 48.7)).toBeNull()
+  })
+
+  it("stays when the lines after it are unselected", () => {
+    expect(tapLine(song, { first: OPENING, last: 3 }, 2, 48.7)).toEqual({ first: OPENING, last: 1 })
+  })
+})
+
+describe("wholeSong", () => {
+  it("runs from the first second to the last, with or without an opening or an ending", () => {
+    for (const lines of [
+      [{ time: 12.6, text: "a" }, { time: 26.4, text: "" }],
+      [{ time: 0.4, text: "a" }, { time: 20, text: "b" }],
+      [{ time: -1.5, text: "a" }],
+    ]) {
+      expect(rangeOf(lines, wholeSong(lines), 48.7)).toEqual([0, 48.7])
+    }
   })
 })
 

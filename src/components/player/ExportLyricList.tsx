@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import { cn } from "cn"
 import type { LyricLine } from "@/lib/lyrics"
 import { clock } from "@/lib/video-export/frame-kit"
-import type { Selection } from "@/lib/video-export/lyric-range"
+import { OPENING, type Selection } from "@/lib/video-export/lyric-range"
 
 /**
  * Every line with words, with the selected ones highlighted. It opens scrolled to `initialIndex` and
@@ -12,6 +12,7 @@ export function ExportLyricList({
   lines,
   selection,
   initialIndex,
+  hasOpening = false,
   endingIndex = null,
   disabled,
   showTimes = true,
@@ -20,6 +21,8 @@ export function ExportLyricList({
   lines: LyricLine[]
   selection: Selection | null
   initialIndex: number
+  /** There is music before the first words; it can be picked like a line. */
+  hasOpening?: boolean
   /** The empty line that stands for the music after the last words; it can be picked too. */
   endingIndex?: number | null
   disabled: boolean
@@ -37,15 +40,19 @@ export function ExportLyricList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const rows = lines.flatMap((line, index) => {
+    const text = line.text.trim() || (index === endingIndex ? "♪ Until the end of the song" : "")
+    return text ? [{ index, time: line.time, text }] : []
+  })
+  if (hasOpening) rows.unshift({ index: OPENING, time: 0, text: "♪ From the start of the song" })
+
   return (
     <ul
       ref={listRef}
       aria-label="Lyrics"
       className="scrollbar-none relative min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto rounded-lg border"
     >
-      {lines.map((line, index) => {
-        const text = line.text.trim() || (index === endingIndex ? "♪ Until the end of the song" : "")
-        if (!text) return null
+      {rows.map(({ index, time, text }) => {
         const selected = selection !== null && index >= selection.first && index <= selection.last
         return (
           <li key={index}>
@@ -63,7 +70,7 @@ export function ExportLyricList({
               )}
             >
               {showTimes ? (
-                <span className="w-9 shrink-0 text-xs tabular-nums opacity-70">{clock(line.time)}</span>
+                <span className="w-9 shrink-0 text-xs tabular-nums opacity-70">{clock(time)}</span>
               ) : null}
               <span className="min-w-0">{text}</span>
             </button>

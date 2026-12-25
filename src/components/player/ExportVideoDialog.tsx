@@ -48,9 +48,11 @@ import {
 } from "@/lib/video-export/frames"
 import {
   endingIndex,
+  hasOpening,
   longEnough,
   rangeOf,
   tapLine,
+  wholeSong,
   type Selection,
 } from "@/lib/video-export/lyric-range"
 import {
@@ -63,6 +65,8 @@ import { loudnessAt } from "@/lib/video-export/fade"
 import { saveExport } from "@/lib/video-export/store"
 
 const DEFAULT_CLIP_SECONDS = 30
+/** The very first second of a video says little about it: the title is still being written. */
+const OPENING_PREVIEW_AT = 2
 /**
  * On a desktop the two sides are as tall as each other, so the screen never needs to scroll. The
  * dialog is at most 92svh tall; 17rem is what the header, the status line and the footer take.
@@ -85,6 +89,9 @@ export type ExportJob = {
   duration: number
   theme: string
 }
+
+/** `formatDuration` has no words for the very start. */
+const formatTime = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : "0:00")
 
 /** Starts at the line being sung, so the clip does not open mid-sentence. */
 function initialRange({ lines, position, duration }: ExportJob): ClipRange {
@@ -314,7 +321,8 @@ function ExportBody({
   }, [doneUrl])
 
   // the first picked line, or where the song was playing; a moment is added below
-  const shownAt = hasLyrics ? (selection ? lines[selection.first].time : job.position) : previewAt
+  const pickedAt = selection ? (lines[selection.first]?.time ?? OPENING_PREVIEW_AT) : job.position
+  const shownAt = hasLyrics ? pickedAt : previewAt
   useEffect(() => {
     // a moment into the line, so the preview shows it after its entrance
     if (!previewing && (status.kind === "idle" || status.kind === "error")) frame(shownAt + 0.3)
@@ -566,7 +574,7 @@ function ExportBody({
               <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm tabular-nums">
                 {range ? (
                   <>
-                    {formatDuration(start)} – {formatDuration(end)}
+                    {formatTime(start)} – {formatTime(end)}
                     <span className="text-muted-foreground">
                       {" "}
                       · {Math.round(end - start)}s{extra > 0 ? ` + ${extra}s ending` : ""}
@@ -591,9 +599,9 @@ function ExportBody({
                   }}
                 />
                 <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
-                  <span>{start > 0 ? formatDuration(start) : "0:00"}</span>
+                  <span>{formatTime(start)}</span>
                   <span>{Math.round(end - start)}s selected</span>
-                  <span>{formatDuration(end)}</span>
+                  <span>{formatTime(end)}</span>
                 </p>
               </div>
             )}
@@ -618,7 +626,6 @@ function ExportBody({
 
           {hasLyrics ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2">
-              {/* as tall as the Clear button, so the row does not jump when the button comes and goes */}
               <div className="flex h-6 items-center justify-between gap-3 text-xs text-muted-foreground">
                 <span>
                   {!range
@@ -631,12 +638,22 @@ function ExportBody({
                   <Button variant="ghost" size="xs" disabled={busy} onClick={() => pickSelection(null)}>
                     Clear
                   </Button>
-                ) : null}
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => pickSelection(wholeSong(lines))}
+                  >
+                    Whole song
+                  </Button>
+                )}
               </div>
               <ExportLyricList
                 lines={lines}
                 selection={selection}
                 initialIndex={selection?.first ?? playing}
+                hasOpening={hasOpening(lines)}
                 endingIndex={endingIndex(lines, duration)}
                 disabled={busy}
                 onTap={(index) => pickSelection(tapLine(lines, selection, index, duration))}
