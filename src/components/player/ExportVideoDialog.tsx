@@ -7,6 +7,7 @@ import {
   Pause,
   Play,
   Share2,
+  Shuffle,
   TriangleAlert,
 } from "lucide-react"
 import { cn } from "cn"
@@ -25,8 +26,11 @@ import {
 } from "@/components/ui/dialog"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Slider } from "@/components/ui/slider"
+import { useRestored } from "@/hooks/use-stage"
 import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
 import { useCoverUrl } from "@/lib/covers"
+import { newSeed } from "@/lib/fusion/random"
+import { seedOf } from "@/lib/fusion/roll"
 import { formatDuration, type Track } from "@/lib/library"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
 import { loadImage } from "@/lib/video-export/frame-kit"
@@ -37,7 +41,7 @@ import {
   closingOf,
   drawFrame,
   loadFrameFonts,
-  releaseCinematic,
+  releaseFrames,
   type ExportThemeId,
   type FrameAssets,
   type ResolutionId,
@@ -96,6 +100,8 @@ type Saved = {
   range: ClipRange
   /** The lines picked in a song with timed lyrics. */
   selection: Selection | null
+  /** Set once the scenes have been shuffled; until then the video has the ones that were on screen. */
+  seed: number | null
 }
 
 /** The choices outlive the dialog, so closing it by accident costs nothing. */
@@ -103,7 +109,7 @@ let saved: Saved | null = null
 
 function restore(job: ExportJob): Saved {
   if (saved?.trackId === job.track.id) return saved
-  saved = { trackId: job.track.id, range: initialRange(job), selection: null }
+  saved = { trackId: job.track.id, range: initialRange(job), selection: null, seed: null }
   return saved
 }
 
@@ -201,6 +207,8 @@ function ExportBody({
 }) {
   const { track, lines, duration } = job
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // renders again when the preview has come back empty, and every render draws it
+  useRestored(canvasRef)
   const abortRef = useRef<AbortController | null>(null)
   const audioRef = useRef<AudioBuffer | null>(null)
   const coverUrl = useCoverUrl(track)
@@ -212,6 +220,7 @@ function ExportBody({
   const [sliderRange, setSliderRange] = useState<ClipRange>(initial.range)
   const [selection, setSelection] = useState<Selection | null>(initial.selection)
   const [previewAt, setPreviewAt] = useState(initial.range[0])
+  const [seed, setSeed] = useState(() => initial.seed ?? seedOf(track.id))
   const hasLyrics = lines.some((line) => line.text.trim() !== "")
   const [assets, setAssets] = useState<FrameAssets | null>(null)
   const [status, setRawStatus] = useState<Status>({ kind: "idle" })
@@ -268,14 +277,14 @@ function ExportBody({
       loadImage(winningSonArt),
       loadImage("/favicon.svg"),
       loadImage(coverUrl),
-      loadFrameFonts(`${track.title}${track.artist}${lines.map((line) => line.text).join("")}`),
+      loadFrameFonts(`${track.title}${track.artist}${lines.map((line) => line.text).join("")}`, theme),
     ]).then(([art, logo, cover]) => {
       if (!stale) setAssets({ art, logo, cover })
     })
     return () => {
       stale = true
     }
-  }, [coverUrl, lines, track.title, track.artist])
+  }, [coverUrl, lines, track.title, track.artist, theme])
 
   const frame = (time: number, canvas = canvasRef.current) => {
     const ctx = canvas?.getContext("2d")
@@ -288,6 +297,7 @@ function ExportBody({
       title: track.title,
       artist: track.artist,
       clip,
+      seed,
       dark,
       assets,
     })
@@ -315,7 +325,7 @@ function ExportBody({
       abortRef.current?.abort()
       cancelAnimationFrame(rafRef.current)
       previewRef.current?.pause()
-      releaseCinematic()
+      releaseFrames()
     },
     []
   )
@@ -378,6 +388,13 @@ function ExportBody({
     edited()
     setSelection(next)
     remember({ selection: next })
+  }
+
+  function shuffleScenes() {
+    edited()
+    const next = newSeed()
+    setSeed(next)
+    remember({ seed: next })
   }
 
   function pickResolution(next: ResolutionId) {
@@ -712,6 +729,12 @@ function ExportBody({
             </Button>
             {/* on a phone these wait on the Export tab; a desktop shows both panes at once */}
             <div className={cn("contents", tab === "options" && "hidden md:contents")}>
+              {theme === "fusion" ? (
+                <Button variant="outline" disabled={!assets || !ready} onClick={shuffleScenes}>
+                  <Shuffle />
+                  <span className="sr-only sm:not-sr-only">Shuffle scenes</span>
+                </Button>
+              ) : null}
               {status.kind === "done" ? (
                 <>
                   {canShare ? (

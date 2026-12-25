@@ -12,6 +12,7 @@ import {
   canEncodeVideo,
 } from "mediabunny"
 import { loudnessAt } from "@/lib/video-export/fade"
+import { guardExport } from "@/lib/video-export/guard"
 
 const FPS = 30
 const AUDIO_BITRATE = 192_000
@@ -75,9 +76,10 @@ export async function renderClip({ canvas, bitrate, buffer, start, end, fade, dr
   const audio = new AudioBufferSource({ codec: "aac", bitrate: AUDIO_BITRATE })
   output.addVideoTrack(video, { frameRate: FPS })
   output.addAudioTrack(audio)
+  const guard = guardExport(canvas, signal)
 
   try {
-    await output.start()
+    await guard.step(output.start())
     const length = end - start
     const loudness = (time: number) => loudnessAt(time, end, fade)
     const frames = Math.max(1, Math.round(length * FPS))
@@ -86,20 +88,23 @@ export async function renderClip({ canvas, bitrate, buffer, start, end, fade, dr
       // one second of sound ahead of each second of picture keeps the two interleaved
       if (frame % FPS === 0) {
         const from = start + frame / FPS
-        await audio.add(slice(buffer, from, Math.min(end, from + 1), loudness))
+        await guard.step(audio.add(slice(buffer, from, Math.min(end, from + 1), loudness)))
       }
       draw(start + frame / FPS)
-      await video.add(frame / FPS, 1 / FPS)
+      await guard.step(video.add(frame / FPS, 1 / FPS))
       if (frame % 10 === 0) {
         onProgress(frame / frames)
         // let the page repaint the progress and react to Cancel
         await new Promise((resolve) => setTimeout(resolve, 0))
       }
     }
-    await output.finalize()
+    await guard.step(output.finalize())
   } catch (cause) {
-    await output.cancel().catch(() => {})
+    // not waited for: an encoder that is gone never answers this either
+    void output.cancel().catch(() => {})
     throw cause
+  } finally {
+    guard.stop()
   }
   if (!target.buffer) throw new Error("Export produced no file")
   onProgress(1)

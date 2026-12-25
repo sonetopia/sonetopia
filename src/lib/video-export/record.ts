@@ -1,4 +1,5 @@
 import { loudnessAt } from "@/lib/video-export/fade"
+import { GRAPHICS_LOST } from "@/lib/video-export/guard"
 
 const MIME_CANDIDATES = [
   // level 4.0: needed for 1080×1920
@@ -66,6 +67,7 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, fade,
     const cleanup = () => {
       window.clearInterval(timer)
       signal.removeEventListener("abort", onAbort)
+      canvas.removeEventListener("contextlost", onLost)
       document.removeEventListener("visibilitychange", onHidden)
       stream.getTracks().forEach((track) => track.stop())
       try {
@@ -81,6 +83,7 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, fade,
       if (recorder.state !== "inactive") recorder.stop()
     }
     const onAbort = () => finish(new DOMException("Export cancelled", "AbortError"))
+    const onLost = () => finish(new Error(GRAPHICS_LOST))
     // a hidden tab stops painting, which would freeze the video part of the recording
     const onHidden = () => {
       if (document.hidden) finish(new Error("Export stopped: keep this tab open and visible"))
@@ -96,6 +99,7 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, fade,
       else resolve(new Blob(chunks, { type: mimeType.split(";")[0] }))
     }
     signal.addEventListener("abort", onAbort)
+    canvas.addEventListener("contextlost", onLost)
     document.addEventListener("visibilitychange", onHidden)
 
     recorder.start(1000)

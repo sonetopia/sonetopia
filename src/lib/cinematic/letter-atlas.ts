@@ -41,6 +41,12 @@ export class LetterAtlas {
   private size = 0
   /** Goes up whenever everything is thrown away. */
   private round = 0
+  private readonly onLost: () => void
+
+  /** `onLost` is called when the graphics card was taken away, and the letters with it. */
+  constructor(onLost: () => void = () => {}) {
+    this.onLost = onLost
+  }
 
   /** Pixels per em of the pictures. Changing it starts over. */
   resize(size: number) {
@@ -109,6 +115,7 @@ export class LetterAtlas {
     canvas.height = PAGE_HEIGHT
     const ctx = canvas.getContext("2d")
     if (!ctx) throw new Error("This browser cannot draw")
+    canvas.addEventListener("contextlost", this.onLost)
     ctx.textBaseline = "middle"
     this.pages.push(ctx)
     this.x = 0

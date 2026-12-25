@@ -1,6 +1,7 @@
 import { ANIMATED_THEMES, type AnimatedThemeId } from "@/lib/animated-lyrics"
 import { loadCinematicFonts } from "@/lib/cinematic/paint"
 import { ENDING_SECONDS, type Clip } from "@/lib/cinematic/scene"
+import { loadFusionFonts } from "@/lib/fusion/paint"
 import { PAINTING } from "@/lib/winning-son-painting"
 import { activeLineIndex } from "@/lib/lyrics"
 import {
@@ -17,18 +18,24 @@ import {
   type FrameInput,
 } from "@/lib/video-export/frame-kit"
 import { drawChat } from "@/lib/video-export/theme-chat"
-import { cinematicEnd, drawCinematic } from "@/lib/video-export/theme-cinematic"
+import { cinematicEnd, drawCinematic, releaseCinematic } from "@/lib/video-export/theme-cinematic"
 import { drawCode } from "@/lib/video-export/theme-code"
 import { drawDistorted } from "@/lib/video-export/theme-distorted"
+import { drawFusion, releaseFusion } from "@/lib/video-export/theme-fusion"
 import { drawKinetic } from "@/lib/video-export/theme-kinetic"
 import { wrapText } from "@/lib/video-export/range"
 
 export { FRAME_HEIGHT, FRAME_WIDTH, RESOLUTIONS, SAFE_BOTTOM, SAFE_TOP } from "@/lib/video-export/frame-kit"
-export { releaseCinematic } from "@/lib/video-export/theme-cinematic"
 export type { FrameAssets, FrameInput, ResolutionId } from "@/lib/video-export/frame-kit"
 
 export const EXPORT_THEMES = ANIMATED_THEMES.map(({ id, label }) => ({ id, label }))
 export type ExportThemeId = AnimatedThemeId
+
+/** Gives the memory back that drawing took. */
+export function releaseFrames() {
+  releaseCinematic()
+  releaseFusion()
+}
 
 const ART_DROP = 80
 const INK = "#0d0d0f"
@@ -37,9 +44,10 @@ const INK = "#0d0d0f"
  * Canvas draws with a fallback font unless the face has been loaded first. `text` is what the
  * video will show.
  */
-export async function loadFrameFonts(text: string) {
+export async function loadFrameFonts(text: string, theme: AnimatedThemeId) {
   await Promise.all([
     loadCinematicFonts(text),
+    theme === "fusion" ? loadFusionFonts(text) : null,
     ...[
       `800 34px ${DOODLE}`,
       `600 56px ${SANS}`,
@@ -91,6 +99,9 @@ export function drawFrame(ctx: CanvasRenderingContext2D, input: FrameInput) {
       break
     case "cinematic":
       drawCinematic(ctx, input)
+      break
+    case "fusion":
+      drawFusion(ctx, input)
       break
     case "distorted":
       drawDistorted(ctx, input)

@@ -43,6 +43,8 @@ export type FrameInput = {
   artist: string
   /** The part of the song the video is made of, for a theme that closes it. */
   clip?: Clip
+  /** Which of its films a theme shows that has a different one every time. */
+  seed?: number
   /** The app is in dark mode: themes that follow the app's light/dark colours use their dark set. */
   dark: boolean
   assets: FrameAssets

@@ -4,6 +4,7 @@ export type AnimatedThemeId =
   | "winning-son"
   | "code"
   | "cinematic"
+  | "fusion"
   | "distorted"
   | "chat"
   | "kinetic"
@@ -20,6 +21,7 @@ export const ANIMATED_THEMES: readonly AnimatedThemeMeta[] = [
   { id: "winning-son", label: "Are ya winning son?", continuous: false },
   { id: "code", label: "Code", continuous: true },
   { id: "cinematic", label: "Cinematic Code", continuous: true },
+  { id: "fusion", label: "Fusion", continuous: true },
   { id: "distorted", label: "Distorted", continuous: true },
   { id: "chat", label: "Chat Log", continuous: true },
   { id: "kinetic", label: "Kinetic Cover", continuous: true },

@@ -8,6 +8,7 @@ import type { Track } from "@/lib/library"
 import { formatDuration } from "@/lib/library"
 import { useCoverUrl } from "@/lib/covers"
 import { CinematicTheme } from "@/components/player/animated-lyrics/cinematic"
+import { FusionTheme } from "@/components/player/animated-lyrics/fusion"
 import {
   buildCodeDocument,
   codeRowForLine,
@@ -1128,6 +1129,8 @@ export function AnimatedLyricsStage({
       return <CodeTheme {...props} />
     case "cinematic":
       return <CinematicTheme {...props} />
+    case "fusion":
+      return <FusionTheme {...props} />
     case "distorted":
       return <DistortedTheme {...props} />
     case "chat":

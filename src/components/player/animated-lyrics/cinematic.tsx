@@ -1,44 +1,29 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { AnimatedThemeProps } from "@/components/player/animated-lyrics/themes"
 import { lampOf } from "@/lib/cinematic/lamp"
 import { mosaicOf, type Mosaic } from "@/lib/cinematic/mosaic"
 import { CinematicPainter, loadCinematicFonts } from "@/lib/cinematic/paint"
 import { buildScene, columnsFor } from "@/lib/cinematic/scene"
+import { useReducedMotion, useRestored, useSize } from "@/hooks/use-stage"
 import { useCoverUrl } from "@/lib/covers"
 import { loadImage } from "@/lib/video-export/frame-kit"
 
 /** Pixels painted at most, about a 1440p screen. More is not visibly sharper, only slower. */
 const MAX_PIXELS = 2560 * 1440
 
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)")
-const subscribeToReducedMotion = (onChange: () => void) => {
-  const query = reducedMotion()
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
-}
-
 /** The code theme as a film: a camera moves through the file, lit by nothing but the caret. */
 export function CinematicTheme({ lines, activeIndex, position, track, duration }: AnimatedThemeProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [painter] = useState(() => new CinematicPainter())
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
-  const calm = useSyncExternalStore(subscribeToReducedMotion, () => reducedMotion().matches)
+  const size = useSize(frameRef)
+  const calm = useReducedMotion()
+  const restored = useRestored(canvasRef)
   const coverUrl = useCoverUrl(track)
   const [lamp, setLamp] = useState(() => lampOf(null))
   const [mosaic, setMosaic] = useState<Mosaic | null>(null)
   /** The song whose letters have their fonts loaded. */
   const [readyLines, setReadyLines] = useState<typeof lines | null>(null)
-
-  useEffect(() => {
-    const frame = frameRef.current
-    if (!frame) return
-    const observer = new ResizeObserver(() =>
-      setSize({ width: frame.clientWidth, height: frame.clientHeight })
-    )
-    observer.observe(frame)
-    return () => observer.disconnect()
-  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -96,7 +81,7 @@ export function CinematicTheme({ lines, activeIndex, position, track, duration }
       canvas.height = h
     }
     painter.paint(ctx, { scene, time: position, width, height, pixelRatio, lamp, mosaic, calm, centreY: 0.47 })
-  }, [painter, scene, size, position, lamp, mosaic, calm, isReady])
+  }, [painter, scene, size, position, lamp, mosaic, calm, isReady, restored])
 
   return (
     <div ref={frameRef} className="relative h-full w-full overflow-hidden bg-[#06070c]">

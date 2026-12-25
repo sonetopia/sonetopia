@@ -80,6 +80,22 @@ describe("CinematicPainter", () => {
     expect(copies).toBe(0)
   })
 
+  it("draws everything again after the graphics card was taken away", () => {
+    const painter = new CinematicPainter()
+    paintAt(painter, 80)
+    const own = [...canvases].filter((canvas) => used.has(canvas))
+    own.forEach((canvas) => canvas.dispatchEvent(new Event("contextlost")))
+    used.clear()
+    paintAt(painter, 80)
+    // the old ones came back empty, so none of them may be used
+    expect(used.size).toBeGreaterThan(5)
+    expect(own.some((canvas) => used.has(canvas))).toBe(false)
+    // and only once
+    const now = canvases.size
+    paintAt(painter, 80)
+    expect(canvases.size).toBe(now + 1)
+  })
+
   it("gives its memory back, and can start again", () => {
     const painter = new CinematicPainter()
     paintAt(painter, 80)

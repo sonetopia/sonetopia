@@ -136,13 +136,18 @@ const cover = (from: Layer, to: CanvasRenderingContext2D) =>
  */
 export class CinematicPainter {
   private readonly layers = new Map<string, Layer>()
+  /** The graphics card was taken away: every picture kept here comes back empty. */
+  private isStale = false
+  private readonly onLost = () => {
+    this.isStale = true
+  }
   /**
    * The same letters in three sizes, so that a picture is never shrunk to much less than half. The
    * browser's better scaling, which would do without, costs two thirds of the frames.
    */
-  private readonly large = new LetterAtlas()
-  private readonly medium = new LetterAtlas()
-  private readonly small = new LetterAtlas()
+  private readonly large = new LetterAtlas(this.onLost)
+  private readonly medium = new LetterAtlas(this.onLost)
+  private readonly small = new LetterAtlas(this.onLost)
   /** Where the last point given to `page.at` landed. */
   private readonly spot = new Float64Array(6)
   /** What the letters are prepared for, and the rows whose sharp ones are. */
@@ -150,6 +155,9 @@ export class CinematicPainter {
   private grainPattern: CanvasPattern | null = null
 
   paint(ctx: CanvasRenderingContext2D, picture: Picture) {
+    // nothing would arrive, and what is made now could be lost as well (older Safari cannot tell)
+    if (ctx.isContextLost?.()) return
+    if (this.isStale) this.release()
     const { scene, time, width, height, pixelRatio, calm = false, centreY = 0.5 } = picture
     const view = { width, height }
     const camera = cameraAt(scene, view, time, calm)
@@ -192,6 +200,7 @@ export class CinematicPainter {
     this.layers.clear()
     this.prepared = null
     this.grainPattern = null
+    this.isStale = false
   }
 
   /** Has every letter this frame and the next ones need drawn before any is used. */
@@ -233,6 +242,7 @@ export class CinematicPainter {
       const ctx = document.createElement("canvas").getContext("2d")
       if (!ctx) throw new Error("This browser cannot draw")
       layer = ctx
+      layer.canvas.addEventListener("contextlost", this.onLost)
       this.layers.set(name, layer)
     }
     const w = Math.max(1, Math.round(width))
