@@ -18,7 +18,7 @@ const subscribeToReducedMotion = (onChange: () => void) => {
 }
 
 /** The code theme as a film: a camera moves through the file, lit by nothing but the caret. */
-export function CinematicTheme({ lines, activeIndex, position, track }: AnimatedThemeProps) {
+export function CinematicTheme({ lines, activeIndex, position, track, duration }: AnimatedThemeProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [painter] = useState(() => new CinematicPainter())
@@ -72,11 +72,11 @@ export function CinematicTheme({ lines, activeIndex, position, track }: Animated
       columns > 0
         ? buildScene(
             lines,
-            { title: track.title, artist: track.artist, duration: track.duration, hasCover },
+            { title: track.title, artist: track.artist, duration, hasCover },
             columns
           )
         : null,
-    [lines, track.title, track.artist, track.duration, hasCover, columns]
+    [lines, track.title, track.artist, duration, hasCover, columns]
   )
 
   const isReady = readyLines === lines

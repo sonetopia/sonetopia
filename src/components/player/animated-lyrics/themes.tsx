@@ -26,6 +26,8 @@ export type AnimatedThemeProps = {
   lineProgress: number
   position: number
   track: Track
+  /** Seconds the song lasts according to the player, which knows better than the library. */
+  duration: number
   isPlaying: boolean
 }
 
@@ -310,7 +312,7 @@ const Minimap = memo(function Minimap({
   )
 })
 
-function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemeProps) {
+function CodeTheme({ lines, activeIndex, lineProgress, track, duration }: AnimatedThemeProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const filename = useMemo(() => toCodeFilename(track.title), [track.title])
   const rows = useMemo(
@@ -318,9 +320,9 @@ function CodeTheme({ lines, activeIndex, lineProgress, track }: AnimatedThemePro
       buildCodeDocument(lines, {
         title: track.title,
         artist: track.artist,
-        duration: track.duration,
+        duration,
       }),
-    [lines, track.title, track.artist, track.duration]
+    [lines, track.title, track.artist, duration]
   )
   const segmentRows = useMemo(() => toSegmentRows(rows), [rows])
   const firstLyricRow = useMemo(() => rows.findIndex((row) => row.kind === "lyric"), [rows])
