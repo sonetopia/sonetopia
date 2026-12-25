@@ -161,7 +161,7 @@ export function ExportVideoDialog({
     >
       <DialogContent className="flex h-[92svh] max-h-[92svh] flex-col overflow-hidden md:h-auto md:max-w-4xl">
         <DialogHeader className="shrink-0">
-          <DialogTitle>Export video (experimental)</DialogTitle>
+          <DialogTitle>Export video</DialogTitle>
           <DialogDescription className="truncate">
             {job
               ? `${job.track.title} · ${ANIMATED_THEMES.find((item) => item.id === job.theme)?.label ?? ""}`

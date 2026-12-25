@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { AnimatedLyricsView } from "@/components/player/AnimatedLyricsView"
 import type { AnimatedThemeId } from "@/lib/animated-lyrics"
 
@@ -53,6 +53,14 @@ describe("AnimatedLyricsView", () => {
 
     rerender(view("code"))
     expect(screen.getByText("code works")).toBeTruthy()
+  })
+
+  it("marks the themes that ask a lot of a device", async () => {
+    render(view("code"))
+    fireEvent.click(screen.getByLabelText("Choose animated lyrics theme"))
+    const items = await screen.findAllByRole("menuitemradio")
+    const marked = items.filter((item) => within(item).queryByText("Experimental"))
+    expect(marked.map((item) => item.textContent)).toEqual(["Cinematic CodeExperimental", "FusionExperimental"])
   })
 
   it("tells the theme how long the player says the song is", () => {

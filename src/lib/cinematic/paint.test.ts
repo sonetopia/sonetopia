@@ -20,24 +20,35 @@ let used: Set<HTMLCanvasElement>
 let canvases: Set<HTMLCanvasElement>
 /** Times a letter was written on a page that was in use, which costs a copy of the page. */
 let copies: number
+/** Pictures meant to fill a canvas that were drawn while it was still scaled for something else. */
+let misplaced: number
 
 beforeEach(() => {
   used = new Set()
   canvases = new Set()
   copies = 0
+  misplaced = 0
   const contexts = new WeakMap<HTMLCanvasElement, unknown>()
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
     canvases.add(this)
     const known = contexts.get(this)
     if (known) return known as never
     const gradient = { addColorStop: () => {} }
+    let transform = [1, 0, 0, 1, 0, 0]
     const own: Record<string, unknown> = {
       canvas: this,
       measureText: (text: string) => ({ width: text.length * 40 }),
       createRadialGradient: () => gradient,
       createPattern: () => ({}),
       createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-      drawImage: (from: HTMLCanvasElement) => used.add(from),
+      setTransform: (...to: number[]) => {
+        transform = to
+      },
+      drawImage: (from: HTMLCanvasElement, ...at: number[]) => {
+        used.add(from)
+        const fills = at.join() === [0, 0, this.width, this.height].join()
+        if (fills && transform.join() !== "1,0,0,1,0,0") misplaced += 1
+      },
       fillText: () => {
         if (used.delete(this)) copies += 1
       },
@@ -68,6 +79,11 @@ describe("CinematicPainter", () => {
     for (let time = 0; time < 190; time += 0.5) paintAt(painter, time)
     // one by one, these would be hundreds
     expect(copies).toBeLessThan(30)
+  })
+
+  it("lays what covers the picture over all of it, whatever the pixel ratio", () => {
+    paintAt(new CinematicPainter(), 80)
+    expect(misplaced).toBe(0)
   })
 
   it("has every digit ready that a pause counts down with", () => {

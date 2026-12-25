@@ -8,6 +8,7 @@ import {
   columnsFor,
   glyphsAt,
   projection,
+  terminalColumnsFor,
   type Scene,
 } from "@/lib/cinematic/scene"
 
@@ -21,6 +22,16 @@ const lyrics = [
   { time: 32, text: "夜に駆ける" },
 ]
 const view = { width: 720, height: 1280 }
+type Size = typeof view
+/** The film as the theme shows it in a picture of this size. */
+const filmFor = (size: Size, song = lyrics, about: Parameters<typeof buildScene>[1] = meta, calm = false) =>
+  buildScene(
+    song,
+    { ...about, terminalColumns: terminalColumnsFor(size.width, size.height) },
+    columnsFor(size.width, size.height, calm)
+  )
+const PHONES = [view, { width: 390, height: 552 }, { width: 320, height: 460 }]
+const DESKTOPS = [{ width: 1100, height: 700 }, { width: 1500, height: 670 }, { width: 640, height: 600 }]
 const textOf = (scene: Scene) =>
   scene.lines.map((line) => line.glyphs.map((glyph) => glyph.ch).join("")).join("\n")
 const beatAt = (scene: Scene, time: number) => scene.beats.findIndex((beat) => beat.at === time)
@@ -198,11 +209,11 @@ describe("the ending of a clip", () => {
 })
 
 describe("cameraAt", () => {
-  it("never jumps, not even between lines that follow at once", () => {
-    const scene = buildScene(lyrics, meta, columnsFor(view.width, view.height))
-    let previous = cameraAt(scene, view, 0)
+  it.each([view, DESKTOPS[0]])("never jumps, not even between lines that follow at once ($width×$height)", (size) => {
+    const scene = filmFor(size)
+    let previous = cameraAt(scene, size, 0)
     for (let time = 1 / 60; time < 45; time += 1 / 60) {
-      const camera = cameraAt(scene, view, time)
+      const camera = cameraAt(scene, size, time)
       for (const key of ["x", "y", "scale", "yaw", "pitch", "roll", "lampX", "lampY"] as const) {
         expect(Number.isFinite(camera[key])).toBe(true)
       }
@@ -220,16 +231,16 @@ describe("cameraAt", () => {
     expect(cameraAt(scene, view, 5.7).beat).toBe(index)
     expect(cameraAt(scene, view, 5.7).arrival).toBeLessThan(0.2)
     expect(cameraAt(scene, view, 6).arrival).toBeGreaterThan(0.25)
-    expect(cameraAt(scene, view, 6.5).arrival).toBe(1)
+    expect(cameraAt(scene, view, 6.8).arrival).toBe(1)
   })
 
-  it("keeps a whole statement in the picture", () => {
-    for (const size of [{ width: 1100, height: 700 }, { width: 1500, height: 670 }, { width: 640, height: 600 }]) {
-      const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
+  it("keeps a whole statement in a wide picture for people who want less motion", () => {
+    for (const size of DESKTOPS) {
+      const scene = filmFor(size, lyrics, meta, true)
       const out = new Float64Array(6)
       for (const beat of scene.beats) {
         const time = beat.kind === "intro" ? 3 : beat.typedTo
-        const { at } = projection(cameraAt(scene, size, time), size)
+        const { at } = projection(cameraAt(scene, size, time, true), size)
         for (const [x, y] of [
           [beat.left, beat.top],
           [beat.right, beat.top],
@@ -246,9 +257,9 @@ describe("cameraAt", () => {
     }
   })
 
-  it("follows a line that is wider than a phone instead of breaking it", () => {
-    for (const size of [view, { width: 390, height: 552 }, { width: 320, height: 460 }]) {
-      const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
+  it("follows a line that is wider than the picture instead of breaking it", () => {
+    for (const size of [...PHONES, ...DESKTOPS]) {
+      const scene = filmFor(size)
       // one row per lyric, and none of them a continuation
       expect(scene.lines.every((line) => line.number !== null)).toBe(true)
       const out = new Float64Array(6)
@@ -264,13 +275,49 @@ describe("cameraAt", () => {
           expect(out[4]).toBeGreaterThan(0)
           expect(out[4]).toBeLessThan(size.width)
         }
-        // letters a phone can show: some twenty across, not a whole statement shrunk to fit
-        expect(cameraAt(scene, size, beat.typedTo).scale).toBeGreaterThan(size.width / 15)
+        // some twenty-five letters across on a phone, and large ones on a desktop: not a whole statement
+        // shrunk to fit
+        const least = Math.min(45, size.width / 18)
+        expect(cameraAt(scene, size, beat.typedTo).scale).toBeGreaterThan(least)
       }
     }
   })
 
-  it("keeps a word in a phone's picture until the next one is there, however close it gets", () => {
+  it("travels along with a long line on a desktop too", () => {
+    for (const size of DESKTOPS) {
+      const scene = filmFor(size)
+      const beat = scene.beats[beatAt(scene, 26)]
+      const [from, to] = [cameraAt(scene, size, beat.at + beat.tail).x, cameraAt(scene, size, beat.typedTo + 0.5).x]
+      expect(to - from).toBeGreaterThan((beat.right - beat.left) * 0.5)
+    }
+  })
+
+  it.each([
+    { width: 1366, height: 768, medium: 0.9, long: 2.4 },
+    // a smaller picture can move faster before it hurts
+    { width: 390, height: 844, medium: 1.6, long: 3.6 },
+  ])("is easy on the eyes, also between two lines ($width×$height)", ({ medium, long, ...size }) => {
+    /** The most the picture moves, in its own width per second. */
+    const fastest = (texts: string[]) => {
+      const song = Array.from({ length: 9 }, (_, index) => ({ time: 5 + index * 2.6, text: texts[index % texts.length] }))
+      const scene = filmFor(size, song)
+      const out = new Float64Array(6)
+      let most = 0
+      for (let time = 8; time < 27; time += 1 / 60) {
+        const { x, y } = cameraAt(scene, size, time)
+        const spots = [time, time + 1 / 60].map((at) => {
+          projection(cameraAt(scene, size, at), size).at(x, y, 0, out)
+          return [out[4], out[5]]
+        })
+        most = Math.max(most, (Math.hypot(spots[1][0] - spots[0][0], spots[1][1] - spots[0][1]) * 60) / size.width)
+      }
+      return most
+    }
+    expect(fastest(["Lampu kota perlahan padam", "Aku masih di sini menunggu", "Where did you go tonight"])).toBeLessThan(medium)
+    expect(fastest(["Kutulis namamu di setiap halaman yang tak pernah kau baca", "Pulang"])).toBeLessThan(long)
+  })
+
+  it("keeps a word in the picture until the next one is there, however close it gets", () => {
     const words = [
       "I will stay",
       "Senja turun pelan di ujung jalan",
@@ -281,8 +328,8 @@ describe("cameraAt", () => {
     ]
     for (const gap of [2, 4, 7]) {
       const song = words.map((text, index) => ({ time: 5 + index * gap, text }))
-      for (const size of [view, { width: 390, height: 700 }, { width: 320, height: 460 }]) {
-        const scene = buildScene(song, meta, columnsFor(size.width, size.height))
+      for (const size of [...PHONES, { width: 390, height: 700 }, ...DESKTOPS]) {
+        const scene = filmFor(size, song)
         const out = new Float64Array(6)
         for (const beat of scene.beats.filter((item) => item.kind === "line")) {
           beat.stops.forEach((_, index) => {
@@ -338,12 +385,12 @@ describe("the cover in the terminal", () => {
     scene.terminal.findIndex((line) => line.glyphs.map((glyph) => glyph.ch).join("").includes(text))
 
   it("is above the title on a phone, and next to it where there is room", () => {
-    const phone = buildScene(lyrics, withCover, columnsFor(390, 700))
+    const phone = filmFor({ width: 390, height: 700 }, lyrics, withCover)
     const top = (row: number) => (phone.terminalTop + row) * ROW_HEIGHT
     expect(phone.art!.top).toBeGreaterThanOrEqual(top(1))
     expect(phone.art!.top + phone.art!.size).toBeLessThanOrEqual(top(rowOf(phone, "Senja")))
 
-    const wide = buildScene(lyrics, withCover, columnsFor(1366, 700))
+    const wide = filmFor({ width: 1366, height: 700 }, lyrics, withCover)
     const title = wide.terminal[rowOf(wide, "Senja")].glyphs[0]
     expect(title.col * CHAR_WIDTH).toBeGreaterThan(wide.art!.left + wide.art!.size)
     expect((wide.terminalTop + rowOf(wide, "✓")) * ROW_HEIGHT).toBeGreaterThanOrEqual(wide.art!.top + wide.art!.size)
@@ -352,7 +399,7 @@ describe("the cover in the terminal", () => {
   it("is whole before the last row, inside the window, however little time there is", () => {
     for (const size of [{ width: 390, height: 700 }, { width: 1366, height: 700 }]) {
       for (const duration of [35, 36, 60, 95]) {
-        const scene = buildScene(lyrics, { ...withCover, duration }, columnsFor(size.width, size.height))
+        const scene = filmFor(size, lyrics, { ...withCover, duration })
         const { art, terminal } = scene
         const { left, right, top, bottom, kind } = outroOf(scene)
         expect(kind).toBe("outro")

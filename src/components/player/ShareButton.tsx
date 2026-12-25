@@ -129,7 +129,7 @@ export function ShareButton({
             <DropdownMenuItem disabled={!lines} onClick={shareVideo}>
               <Clapperboard />
               <ShareKind
-                name="Lyrics video (beta)"
+                name="Lyrics video"
                 about={`Theme: ${ANIMATED_THEMES.find((item) => item.id === theme)?.label}`}
               />
             </DropdownMenuItem>

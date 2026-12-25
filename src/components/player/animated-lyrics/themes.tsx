@@ -30,6 +30,8 @@ export type AnimatedThemeProps = {
   /** Seconds the song lasts according to the player, which knows better than the library. */
   duration: number
   isPlaying: boolean
+  /** The device cannot keep up, so a theme that can draw less should. */
+  isLighter?: boolean
 }
 
 const MONO_FONT = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace'

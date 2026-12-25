@@ -8,6 +8,7 @@ import {
   cameraAt,
   columnsOf,
   glyphsAt,
+  dropOf,
   isNarrow,
   projection,
   restingScale,
@@ -56,8 +57,8 @@ const GRAIN = 384
 const EMPTY_ROWS = 22
 /** A row this far from the ones the camera looks at is entirely out of focus. */
 const FOCUS_ROWS = 3.4
-/** On a narrow picture a word that fits is no taller than the line, so it hangs this far below it. */
-const GHOST_DROP = 0.25
+/** The word behind a line would make it harder to read, so it hangs this far below it. */
+const GHOST_DROP = { narrow: 0.25, wide: 0.32 }
 /** Rows whose sharp letters are prepared before the camera gets to them. */
 const ROWS_AHEAD = 6
 
@@ -125,9 +126,11 @@ type Frame = Required<Omit<Picture, "mosaic">> & Pick<Picture, "mosaic"> & { cam
 type Layer = CanvasRenderingContext2D
 type Box = [left: number, top: number, right: number, bottom: number]
 
-/** Stretches one canvas over another. */
-const cover = (from: Layer, to: CanvasRenderingContext2D) =>
+/** Lays a picture over all of another, however that was scaled for what was drawn before. */
+const cover = (from: Layer, to: CanvasRenderingContext2D) => {
+  to.setTransform(1, 0, 0, 1, 0, 0)
   to.drawImage(from.canvas, 0, 0, to.canvas.width, to.canvas.height)
+}
 
 /**
  * Paints one frame. Everything that covers the whole picture is painted small and blown up, which
@@ -177,14 +180,12 @@ export class CinematicPainter {
 
     ctx.save()
     ctx.imageSmoothingQuality = "low"
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
     cover(this.blurred(soft), ctx)
     this.paintStrip(ctx, frame)
     this.paintLines(frame, scene.lines, 0, { sharp: ctx, bloom })
     this.paintTerminal(frame, ctx, bloom)
 
     ctx.globalCompositeOperation = "lighter"
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
     cover(this.glow(bloom), ctx)
     this.paintDust(ctx, frame)
     ctx.globalCompositeOperation = "source-over"
@@ -320,9 +321,9 @@ export class CinematicPainter {
       // away hardly moves when the camera follows a long line
       const tilt = tiltOf(beat)
       const [yaw, pitch] = calm ? [0, 0] : [tilt.yaw, tilt.pitch].map((angle) => (angle * Math.PI) / 180)
-      const middle = mix((beat.left + beat.right) / 2, camera.x, narrow ? 0.96 : 0.85)
+      const middle = mix((beat.left + beat.right) / 2, camera.x, 0.96)
       const x = middle - depth * Math.tan(yaw)
-      const below = narrow ? ((GHOST_DROP - (calm ? 0 : beat.shot.drop)) * height * 1.55) / scale : 0
+      const below = (((narrow ? GHOST_DROP.narrow : GHOST_DROP.wide) - dropOf(beat, { width, height }, calm)) * height * 1.55) / scale
       const y = (beat.top + beat.bottom) / 2 + (depth * Math.tan(pitch)) / Math.cos(yaw) + below
       if (!page.at(x, y, depth, this.spot)) continue
       ctx.globalAlpha = 0.14 * presence

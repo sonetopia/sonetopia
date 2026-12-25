@@ -125,8 +125,8 @@ const OVERVIEW_SHOT: Shot = { yaw: 14, pitch: 24, roll: 2, zoom: 1.1, columns: 2
 const LEAD_SECONDS = 0.38
 /** Setting off earlier than this is for lines that leave the time for it. */
 const LONGEST_LEAD = 0.55
-const TAIL_SECONDS = 0.5
-const SHORTEST_TAIL = 0.3
+/** Long enough to be easy on the eyes: this is where the picture moves fastest. */
+const TAIL_SECONDS = 0.75
 /** Longest time one word is given, so a line before a long silence is not typed in slow motion. */
 const SECONDS_PER_WORD = 0.52
 const TERMINAL_GAP_ROWS = 9
@@ -141,21 +141,36 @@ const LINGER_SECONDS = 1.2
 /** A clip can wait for a long last note, which would otherwise fade out with the music. */
 const CLIP_LINGER_SECONDS = 3
 
-/** Too narrow for a whole statement: it stays on one line and the camera moves along with it. */
+/** Higher than it is wide, like a phone. */
 export const isNarrow = ({ width, height }: { width: number; height: number }) => width < height
 
-/** Columns a statement may take before it is broken, by the shape of the picture. */
-export function columnsFor(width: number, height: number) {
-  return isNarrow({ width, height }) ? Infinity : Math.round(Math.min(44, (width / height) * 27))
+/** Columns that fit in a wide picture that stands still; a narrow one has a layout of its own. */
+export function terminalColumnsFor(width: number, height: number) {
+  return isNarrow({ width, height }) ? undefined : Math.round(Math.min(44, (width / height) * 27))
 }
-/** Columns across a narrow picture, from the closest shot to the widest. */
+
+/**
+ * Columns a statement may take before it is broken. It stays on one line and the camera moves along
+ * with it, except for people who want less motion and have the room to see all of it at once.
+ */
+export function columnsFor(width: number, height: number, calm = false) {
+  return (calm && terminalColumnsFor(width, height)) || Infinity
+}
+
+/**
+ * How far the camera stands back from a line. The larger the picture, the harder the same move is
+ * on the eyes, so there it shows more of the line and has less way to go.
+ */
+const stepBack = ({ width }: { width: number }) => Math.min(2, Math.max(1.3, width / 700))
+
+/** Columns across the picture before the camera steps back, from the closest shot to the widest. */
 const CLOSE_COLUMNS = 12
 const NARROW_COLUMNS = 20
 /** Seconds a word stays in the picture at least, while the camera follows the caret. */
 const READING_SECONDS = 0.75
-/** Where the caret is across a narrow picture. */
+/** Where the caret is across the picture. */
 const CARET_ACROSS = 0.75
-/** What is left free after the end of a line, as a part of half a narrow picture. */
+/** What is left free after the end of a line, as a part of half the picture. */
 const END_SPACE = 0.4
 /** Seconds the camera is behind the caret: about what the letters of a word need to appear. */
 const CARET_LAG = 0.12
@@ -307,6 +322,8 @@ type Meta = {
   duration: number
   /** There is a cover to show in the terminal. */
   hasCover?: boolean
+  /** Columns there are for the terminal, if statements are not broken to fit. */
+  terminalColumns?: number
 }
 
 function terminalRows(
@@ -516,8 +533,9 @@ export function buildScene(
   const terminal: SceneLine[] = []
   let art: Scene["art"] = null
   if (hasEnding && pace >= SHORTEST_ENDING / ENDING_SECONDS) {
-    const isAbove = !Number.isFinite(columns)
-    const across = isAbove ? NARROW_TERMINAL_COLUMNS : columns
+    const room = meta.terminalColumns ?? columns
+    const isAbove = !Number.isFinite(room)
+    const across = isAbove ? NARROW_TERMINAL_COLUMNS : room
     const from = outroAt + 0.35 * pace
     const printed = terminalOf(meta, {
       sung: song.filter((line) => line.text.trim()).length,
@@ -564,7 +582,7 @@ export function buildScene(
         ? [LEAD_SECONDS * pace, 1.1 * pace]
         : [
             Math.min(LONGEST_LEAD, Math.max(0.16, (beat.at - before.typedTo) * 0.5)),
-            Math.min(TAIL_SECONDS, Math.max(SHORTEST_TAIL, beat.stay * 0.15)),
+            TAIL_SECONDS,
           ]
     beat.lead = Math.min(lead, before.stay * 0.4)
     beat.tail = Math.min(tail, beat.stay * 0.4)
@@ -648,8 +666,9 @@ function caretAt(stops: Stop[], time: number) {
 const creepOf = ({ kind, stay }: Beat) => (kind === "outro" ? 0.07 : Math.min(0.18, Math.max(0.04, stay * 0.03)))
 
 /**
- * Columns that a narrow picture shows of a line. A short line is filmed closer; one that is fast or
- * has long words is not, because a word has to be in the picture until the next one is there.
+ * Columns that the picture shows of a line, before the camera steps back. A short line is filmed
+ * closer; one that is fast or has long words is not, because a word has to be in the picture until
+ * the next one is there.
  */
 function columnsAcross(beat: Beat) {
   const { shot, left, right, typedFrom, typedTo, stops } = beat
@@ -668,7 +687,7 @@ function columnsAcross(beat: Beat) {
   return Math.min(NARROW_COLUMNS, Math.max(least, Math.min(shot.columns, columns)))
 }
 
-/** Pixels per em that show a beat, and whether the picture is too narrow for all of it. */
+/** Pixels per em that show a beat, and whether that is too close to have all of it in the picture. */
 function fitOf(beat: Beat, view: { width: number; height: number }, calm: boolean) {
   const width = Math.max(1, beat.right - beat.left)
   const height = Math.max(ROW_HEIGHT, beat.bottom - beat.top)
@@ -676,10 +695,15 @@ function fitOf(beat: Beat, view: { width: number; height: number }, calm: boolea
   // a tall terminal leaves room for the brand above it in a video
   const [across, along] = beat.kind === "outro" ? [0.84, isNarrow(view) ? 0.52 : 0.66] : [0.7, 0.44]
   const whole = (view.width * across) / width
-  const readable = view.width / ((calm ? NARROW_COLUMNS : beat.columns) * CHAR_WIDTH)
-  const isCut = beat.kind !== "outro" && isNarrow(view) && whole < readable
+  const readable = view.width / ((calm ? NARROW_COLUMNS : beat.columns) * stepBack(view) * CHAR_WIDTH)
+  const isStill = beat.kind === "outro" || (calm && !isNarrow(view))
+  const isCut = !isStill && whole < readable
   return { fit: Math.min(isCut ? readable : whole, (view.height * along) / height, largest), isCut }
 }
+
+/** How far below the middle of the picture a shot has its line, as a part of the height. */
+export const dropOf = ({ shot }: Beat, view: { width: number; height: number }, calm: boolean) =>
+  calm ? 0 : shot.drop * (isNarrow(view) ? 1 : 0.5)
 
 /** Degrees the camera is turned when it gets to a beat: less when it has to leave soon. */
 export function tiltOf({ shot, stay, kind }: Beat) {
@@ -731,7 +755,7 @@ function poseAt(beat: Beat, view: { width: number; height: number }, time: numbe
     yaw: calm ? 0 : tilt.yaw * (walked > 0 ? 1 - walked * walked * (3 - 2 * walked) * 1.6 : 1 - waited * 0.3),
     pitch: calm ? 0 : tilt.pitch * (1 - waited * 0.2),
     roll: calm ? 0 : tilt.roll,
-    drop: calm ? 0 : beat.shot.drop * (isNarrow(view) ? 1 : 0.5),
+    drop: dropOf(beat, view, calm),
     lampX: single ? caret : isCut ? x : mix(centre, beat.right, typed * 0.3),
     focus: height / 2,
     lampY: single ? (beat.top + beat.bottom) / 2 : mix(beat.top, beat.bottom, 0.2 + typed * 0.6),

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { AnimatedThemeProps } from "@/components/player/animated-lyrics/themes"
+import { LIGHTER_SCALE } from "@/hooks/use-lighter-stage"
 import { useReducedMotion, useRestored, useSize } from "@/hooks/use-stage"
 import { lampOf } from "@/lib/cinematic/lamp"
 import { useCoverUrl } from "@/lib/covers"
@@ -12,7 +13,7 @@ import { loadImage } from "@/lib/video-export/frame-kit"
 const MAX_PIXELS = 1920 * 1080
 
 /** The lyrics typed, searched and sent in the apps everyone knows, in other ones every time. */
-export function FusionTheme({ lines, activeIndex, position, track, duration }: AnimatedThemeProps) {
+export function FusionTheme({ lines, activeIndex, position, track, duration, isLighter }: AnimatedThemeProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [painter] = useState(() => new FusionPainter())
@@ -63,14 +64,15 @@ export function FusionTheme({ lines, activeIndex, position, track, duration }: A
     const ctx = canvas?.getContext("2d")
     if (!canvas || !ctx || !film || !size || !isReady) return
     const { width, height } = size
-    const pixelRatio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height)))
+    const sharp = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height)))
+    const pixelRatio = isLighter ? sharp * LIGHTER_SCALE : sharp
     const [w, h] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)]
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w
       canvas.height = h
     }
     painter.paint(ctx, { film, time: position, width, height, pixelRatio, cover, tint: lampOf(cover), calm, centreY: 0.48 })
-  }, [painter, film, size, position, cover, calm, isReady, restored])
+  }, [painter, film, size, position, cover, calm, isReady, isLighter, restored])
 
   return (
     <div ref={frameRef} className="relative h-full w-full overflow-hidden bg-[#0b0d12]">

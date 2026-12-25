@@ -77,6 +77,38 @@ describe("useSmoothPosition", () => {
     expect(result.current).toBeCloseTo(60.016, 2)
   })
 
+  it.each([0, 300, 600, 900, 3000])("runs smoothly when the audio starts %i ms late", (late) => {
+    const { result, rerender } = renderHook(({ p }) => useSmoothPosition(p, true), { initialProps: { p: 0 } })
+    const songAt = () => Math.max(0, now - 1000 - late) / 1000
+    const seen: number[] = []
+    let reported = 0
+    for (let passed = 0; passed < late + 6000; passed += 16) {
+      frame(16)
+      seen.push(result.current)
+      // like a browser: four times a second
+      if (songAt() - reported >= 0.25) {
+        reported = songAt()
+        rerender({ p: reported })
+        seen.push(result.current)
+      }
+    }
+    expect(seen.every((time, index) => index === 0 || time >= seen[index - 1])).toBe(true)
+    // it has caught up with the song, and moves with every frame
+    expect(Math.abs(result.current - songAt())).toBeLessThan(0.2)
+    const before = result.current
+    frame(16)
+    expect(result.current - before).toBeGreaterThan(0.008)
+    expect(result.current - before).toBeLessThan(0.024)
+  })
+
+  it("follows a short seek back", () => {
+    const { result, rerender } = renderHook(({ p }) => useSmoothPosition(p, true), { initialProps: { p: 10 } })
+    frame(100)
+    rerender({ p: 9.5 })
+    frame(16)
+    expect(result.current).toBeCloseTo(9.5, 2)
+  })
+
   it("caps lead ahead of the last timeupdate when playback stalls", () => {
     const { result } = renderHook(() => useSmoothPosition(10, true))
     frame(2000)

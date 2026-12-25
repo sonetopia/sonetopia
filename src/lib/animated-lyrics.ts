@@ -15,13 +15,15 @@ export type AnimatedThemeMeta = {
   label: string
   /** True for themes that animate continuously within a line and need the 60fps clock. */
   continuous: boolean
+  /** Asks more of a device than the others, so it may not run well everywhere. */
+  isExperimental?: boolean
 }
 
 export const ANIMATED_THEMES: readonly AnimatedThemeMeta[] = [
   { id: "winning-son", label: "Are ya winning son?", continuous: false },
   { id: "code", label: "Code", continuous: true },
-  { id: "cinematic", label: "Cinematic Code", continuous: true },
-  { id: "fusion", label: "Fusion", continuous: true },
+  { id: "cinematic", label: "Cinematic Code", continuous: true, isExperimental: true },
+  { id: "fusion", label: "Fusion", continuous: true, isExperimental: true },
   { id: "distorted", label: "Distorted", continuous: true },
   { id: "chat", label: "Chat Log", continuous: true },
   { id: "kinetic", label: "Kinetic Cover", continuous: true },

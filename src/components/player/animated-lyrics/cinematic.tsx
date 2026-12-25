@@ -3,7 +3,8 @@ import type { AnimatedThemeProps } from "@/components/player/animated-lyrics/the
 import { lampOf } from "@/lib/cinematic/lamp"
 import { mosaicOf, type Mosaic } from "@/lib/cinematic/mosaic"
 import { CinematicPainter, loadCinematicFonts } from "@/lib/cinematic/paint"
-import { buildScene, columnsFor } from "@/lib/cinematic/scene"
+import { buildScene, columnsFor, terminalColumnsFor } from "@/lib/cinematic/scene"
+import { LIGHTER_SCALE } from "@/hooks/use-lighter-stage"
 import { useReducedMotion, useRestored, useSize } from "@/hooks/use-stage"
 import { useCoverUrl } from "@/lib/covers"
 import { loadImage } from "@/lib/video-export/frame-kit"
@@ -12,7 +13,7 @@ import { loadImage } from "@/lib/video-export/frame-kit"
 const MAX_PIXELS = 2560 * 1440
 
 /** The code theme as a film: a camera moves through the file, lit by nothing but the caret. */
-export function CinematicTheme({ lines, activeIndex, position, track, duration }: AnimatedThemeProps) {
+export function CinematicTheme({ lines, activeIndex, position, track, duration, isLighter }: AnimatedThemeProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [painter] = useState(() => new CinematicPainter())
@@ -51,17 +52,18 @@ export function CinematicTheme({ lines, activeIndex, position, track, duration }
   useEffect(() => () => painter.release(), [painter])
 
   const hasCover = mosaic !== null
-  const columns = size ? columnsFor(size.width, size.height) : 0
+  const columns = size ? columnsFor(size.width, size.height, calm) : 0
+  const terminalColumns = size ? terminalColumnsFor(size.width, size.height) : undefined
   const scene = useMemo(
     () =>
       columns > 0
         ? buildScene(
             lines,
-            { title: track.title, artist: track.artist, duration, hasCover },
+            { title: track.title, artist: track.artist, duration, hasCover, terminalColumns },
             columns
           )
         : null,
-    [lines, track.title, track.artist, duration, hasCover, columns]
+    [lines, track.title, track.artist, duration, hasCover, columns, terminalColumns]
   )
 
   const isReady = readyLines === lines
@@ -70,18 +72,19 @@ export function CinematicTheme({ lines, activeIndex, position, track, duration }
     const ctx = canvas?.getContext("2d")
     if (!canvas || !ctx || !scene || !size || !size.width || !size.height || !isReady) return
     const { width, height } = size
-    const pixelRatio = Math.min(
+    const sharp = Math.min(
       2,
       window.devicePixelRatio || 1,
       Math.sqrt(MAX_PIXELS / (width * height))
     )
+    const pixelRatio = isLighter ? sharp * LIGHTER_SCALE : sharp
     const [w, h] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)]
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w
       canvas.height = h
     }
     painter.paint(ctx, { scene, time: position, width, height, pixelRatio, lamp, mosaic, calm, centreY: 0.47 })
-  }, [painter, scene, size, position, lamp, mosaic, calm, isReady, restored])
+  }, [painter, scene, size, position, lamp, mosaic, calm, isReady, isLighter, restored])
 
   return (
     <div ref={frameRef} className="relative h-full w-full overflow-hidden bg-[#06070c]">

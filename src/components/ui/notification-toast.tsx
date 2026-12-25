@@ -23,6 +23,23 @@ export const notify = {
     if (title === SIGN_IN_REQUIRED_MESSAGE) return
     return toast.add({ title, description, type: "error" })
   },
+  /** Something worth knowing that nobody asked for: it stays a little longer, until it is acted on. */
+  info: (title: string, description?: string, action?: ComponentPropsWithoutRef<"button">) => {
+    const id = toast.add({
+      title,
+      description,
+      type: "info",
+      timeout: 10_000,
+      actionProps: action && {
+        ...action,
+        onClick: (event) => {
+          toast.close(id)
+          action.onClick?.(event)
+        },
+      },
+    })
+    return id
+  },
   /**
    * One toast that shows a spinner while `task` runs, then turns into its result: the
    * non-blocking alternative to a loading dialog. Same flow as Base UI's `toast.promise`, but a

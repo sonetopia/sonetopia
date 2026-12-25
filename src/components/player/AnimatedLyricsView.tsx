@@ -19,7 +19,9 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { notify } from "@/components/ui/notification-toast"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +50,7 @@ import { activeLineIndex, type LyricLine, type LyricsState } from "@/lib/lyrics"
 import { useSmoothPosition } from "@/lib/use-smooth-position"
 import { isThemeId } from "@/hooks/use-animated-theme"
 import { useIdle } from "@/hooks/use-idle"
+import { useLighterStage } from "@/hooks/use-lighter-stage"
 import { toggleFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { hasOpenOverlay, targetOwnsKey } from "@/lib/shortcuts"
 
@@ -61,6 +64,8 @@ const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : 
 function LiveStage({
   theme,
   continuous,
+  isHeavy,
+  onTooSlow,
   lines,
   position,
   duration,
@@ -69,6 +74,10 @@ function LiveStage({
 }: {
   theme: AnimatedThemeId
   continuous: boolean
+  /** Worth watching whether the device can keep up. */
+  isHeavy: boolean
+  /** It cannot, and drawing less did not help. */
+  onTooSlow: () => void
   lines: LyricLine[]
   position: number
   duration: number
@@ -76,6 +85,7 @@ function LiveStage({
   track: Track
 }) {
   const smoothPosition = useSmoothPosition(position, isPlaying && continuous)
+  const isLighter = useLighterStage(isHeavy && isPlaying, onTooSlow)
   const activeIndex = activeLineIndex(lines, smoothPosition)
   const lineProgress = continuous ? lineProgressAt(lines, activeIndex, smoothPosition, duration) : 0
   return (
@@ -88,6 +98,7 @@ function LiveStage({
       track={track}
       duration={duration}
       isPlaying={isPlaying}
+      isLighter={isHeavy && isLighter}
     />
   )
 }
@@ -246,6 +257,13 @@ export function AnimatedLyricsView({
         <LiveStage
           theme={theme}
           continuous={themeMeta.continuous}
+          isHeavy={themeMeta.isExperimental ?? false}
+          onTooSlow={() =>
+            notify.info("This theme is slow on your device", undefined, {
+              children: "Change theme",
+              onClick: () => setMenuOpen(true),
+            })
+          }
           lines={state.lyrics.lines}
           position={scrub ?? position}
           // the player has no duration until the audio loads (e.g. right after a reload)
@@ -359,7 +377,7 @@ export function AnimatedLyricsView({
                     </Button>
                   }
                 />
-                <DropdownMenuContent side="top" align="end" className="w-56">
+                <DropdownMenuContent side="top" align="end" className="w-64">
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Theme</DropdownMenuLabel>
                     <DropdownMenuRadioGroup
@@ -371,6 +389,15 @@ export function AnimatedLyricsView({
                       {ANIMATED_THEMES.map((item) => (
                         <DropdownMenuRadioItem key={item.id} value={item.id}>
                           {item.label}
+                          {item.isExperimental ? (
+                            // the colours are forced: the menu recolours all of an item that is hovered
+                            <Badge
+                              title="Heavier than the other themes, so it may be slow on some devices"
+                              className="ml-auto h-4.5 bg-amber-700 px-1.5 text-[11px] text-amber-50! dark:bg-amber-400 dark:text-amber-950!"
+                            >
+                              Experimental
+                            </Badge>
+                          ) : null}
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>
