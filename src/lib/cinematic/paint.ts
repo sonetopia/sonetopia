@@ -1,5 +1,6 @@
 import type { CodeTokenKind } from "@/lib/animated-lyrics"
 import { LetterAtlas, freeCanvas, type Lettering, type Sprite } from "@/lib/cinematic/letter-atlas"
+import { MOSAIC_SIDE, type Mosaic } from "@/lib/cinematic/mosaic"
 import {
   CHAR_WIDTH,
   LARGEST_LETTER,
@@ -100,6 +101,8 @@ export type Picture = {
   pixelRatio: number
   /** Colour of the one light in the scene, the caret. */
   lamp: Rgb
+  /** The cover, for the terminal of a scene that has a place for it. */
+  mosaic?: Mosaic | null
   calm?: boolean
   /** Where the camera's target is in the picture; lower than 0.5 leaves room at the bottom. */
   centreY?: number
@@ -117,7 +120,7 @@ export async function loadCinematicFonts(text: string) {
 }
 
 /** A picture on its way to the canvas. */
-type Frame = Required<Picture> & { camera: Camera; page: Projection }
+type Frame = Required<Omit<Picture, "mosaic">> & Pick<Picture, "mosaic"> & { camera: Camera; page: Projection }
 /** A helper canvas. */
 type Layer = CanvasRenderingContext2D
 type Box = [left: number, top: number, right: number, bottom: number]
@@ -448,7 +451,36 @@ export class CinematicPainter {
       ctx.fill()
     }
     ctx.globalAlpha = 1
+    this.paintArt(frame, ctx, bloom)
     this.paintLines(frame, scene.terminal, scene.terminalTop, { sharp: ctx, bloom })
+  }
+
+  /** The cover, printed square by square from the top; each lights up as it appears. */
+  private paintArt(
+    { scene: { art }, mosaic, time, pixelRatio, page }: Frame,
+    ctx: CanvasRenderingContext2D,
+    bloom: CanvasRenderingContext2D
+  ) {
+    if (!art || !mosaic || time < art.from) return
+    const side = art.size / MOSAIC_SIDE
+    // a little space between them, which also hides that they do not meet exactly
+    const shown = side * 0.9
+    const wait = (art.to - art.from) / (MOSAIC_SIDE + 3)
+    mosaic.forEach((color, index) => {
+      const [column, row] = [index % MOSAIC_SIDE, Math.floor(index / MOSAIC_SIDE)]
+      const age = time - art.from - (row + noise(index) * 3) * wait
+      if (age < 0 || !page.at(art.left + (column + 0.5) * side, art.top + (row + 0.5) * side, 0, this.spot)) return
+      const heat = Math.exp(-age / 0.16)
+      const fill = css(blend(color, WHITE, heat * 0.75))
+      this.place(ctx, pixelRatio, 1)
+      ctx.fillStyle = fill
+      ctx.fillRect(-shown / 2, -shown / 2, shown, shown)
+      this.place(bloom, pixelRatio * BLOOM_SCALE, 1)
+      bloom.globalAlpha = 0.16 + heat * 0.5
+      bloom.fillStyle = fill
+      bloom.fillRect(-side / 2, -side / 2, side, side)
+    })
+    bloom.globalAlpha = 1
   }
 
   /** Specks in the light, closer and further than the page. */

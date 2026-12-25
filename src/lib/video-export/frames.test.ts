@@ -10,6 +10,7 @@ const song = {
   title: "Senja",
   artist: "Malam",
   duration: 18,
+  cover: null,
 }
 
 describe("closingOf", () => {

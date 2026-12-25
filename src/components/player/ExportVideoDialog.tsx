@@ -235,7 +235,15 @@ function ExportBody({
   const clip = range ? { last: selection?.last ?? lines.length - 1, end } : undefined
   // a theme can close the video with a scene of its own, after the clip
   const closing = clip
-    ? closingOf({ theme, lines, duration, title: track.title, artist: track.artist, clip })
+    ? closingOf({
+        theme,
+        lines,
+        duration,
+        title: track.title,
+        artist: track.artist,
+        clip,
+        cover: assets?.cover ?? null,
+      })
     : { end, fade: 0 }
   const extra = Math.round(closing.end - end)
   const playing = Math.max(0, activeLineIndex(lines, job.position))

@@ -90,6 +90,8 @@ export type Scene = {
   terminal: SceneLine[]
   /** Row the terminal starts at. */
   terminalTop: number
+  /** Where the cover goes in the terminal, and between which times it is printed there. */
+  art: { left: number; top: number; size: number; from: number; to: number } | null
   /** Seconds into the song at which the film is over; for a clip that can be after its music. */
   end: number
 }
@@ -131,7 +133,7 @@ const TERMINAL_GAP_ROWS = 9
 /** Seconds of music after the last word that are too many to spend on one shot. */
 const LONG_ENDING = 16
 /** What the terminal takes at its own pace, from the moment the camera leaves for it. */
-export const ENDING_SECONDS = 4
+export const ENDING_SECONDS = 4.5
 /** With less than this left it would only be a flash, so the camera stays at the last words. */
 const SHORTEST_ENDING = 1.5
 /** How long the camera stays at the last words at most, once they are written. */
@@ -161,6 +163,12 @@ const CARET_LAG = 0.12
 const CREEP_SECONDS = 4
 /** The terminal stands still, so there everything has to fit. */
 const NARROW_TERMINAL_COLUMNS = 30
+/** Rows the cover takes: next to the title, or above it when the terminal is narrow. */
+const ART_ROWS = { beside: 5, above: 7 }
+/** Columns the text starts at next to a cover, as an indent: two columns each. */
+const BESIDE_INDENT = 8
+/** Seconds in which the cover is printed. */
+const ART_SECONDS = 0.7
 
 type Letter = Omit<Glyph, "col" | "at"> & { group: number; breakBefore: boolean }
 
@@ -293,11 +301,20 @@ function shortFilename(title: string, room: number) {
   return `${words.join("-").slice(0, Math.max(1, room - 3))}.js`
 }
 
+type Meta = {
+  title: string
+  artist: string
+  duration: number
+  /** There is a cover to show in the terminal. */
+  hasCover?: boolean
+}
+
 function terminalRows(
-  { title, artist, duration }: { title: string; artist: string; duration: number },
+  { title, artist, duration }: Meta,
   sung: number,
-  columns: number
-): CodeRow[] {
+  columns: number,
+  indent: number
+): { command: CodeRow; about: CodeRow[]; done: CodeRow } {
   const row = (kind: CodeTokenKind, text: string, indent = 0): CodeRow => ({
     kind: "scaffold",
     lyricIndex: -1,
@@ -314,7 +331,56 @@ function terminalRows(
     kind: "comment",
     text: `${sung} ${sung === 1 ? "line" : "lines"}${duration > 0 ? ` in ${length}` : ""}`,
   })
-  return [command, row("fn", title, 1), ...(artist ? [row("ident", artist, 1)] : []), done]
+  return { command, about: [row("fn", title, indent), ...(artist ? [row("ident", artist, indent)] : [])], done }
+}
+
+/** What the terminal prints, a row at a time from `from` on, and the cover among it. */
+function terminalOf(
+  meta: Meta,
+  { sung, columns, isAbove, from, pace, doneAt }: {
+    sung: number
+    columns: number
+    /** The cover goes above the title instead of next to it. */
+    isAbove: boolean
+    from: number
+    pace: number
+    /** The last row waits for this. */
+    doneAt: number
+  }
+) {
+  const isBeside = Boolean(meta.hasCover) && !isAbove
+  const { command, about, done } = terminalRows(meta, sung, columns, isBeside ? BESIDE_INDENT : 1)
+  const lines: SceneLine[] = []
+  let at = from
+  const print = (row: CodeRow, typing: number, rest: number) => {
+    lines.push(...layOut(row, lines.length + 1, columns, at, at + typing * pace))
+    at += (typing + rest) * pace
+  }
+  const skip = (rows: number) => {
+    for (let row = 0; row < rows; row += 1) lines.push({ number: null, glyphs: [] })
+  }
+
+  print(command, 0.9, meta.hasCover ? 0.3 : 0.45)
+  const rows = isAbove ? ART_ROWS.above : ART_ROWS.beside
+  const size = rows * ROW_HEIGHT - 0.5
+  const art = meta.hasCover
+    ? { left: 2 * CHAR_WIDTH, top: lines.length * ROW_HEIGHT + 0.25, size, from: at, to: at + ART_SECONDS * pace }
+    : null
+  if (art && isAbove) {
+    skip(rows)
+    at = art.to
+  } else if (art) {
+    at += 0.15 * pace
+    skip(1)
+  }
+  about.forEach((row) => print(row, 0.15, 0.18))
+  if (art && isBeside) {
+    skip(1 + rows - lines.length)
+    at = Math.max(at, art.to)
+  }
+  at = Math.max(at, doneAt)
+  print(done, 0.15, 0.18)
+  return { lines, art, to: at }
 }
 
 /** A clip is a song that stops after its last line: what is sung next is not in the file. */
@@ -329,7 +395,7 @@ function cutAfter(lyrics: LyricLine[], last: number): LyricLine[] {
  */
 export function buildScene(
   song: LyricLine[],
-  meta: { title: string; artist: string; duration: number },
+  meta: Meta,
   columns: number,
   clip?: Clip
 ): Scene {
@@ -374,7 +440,6 @@ export function buildScene(
         lead: 0,
         tail: 0,
         stay: 0,
-
         columns: NARROW_COLUMNS,
         typedFrom: 0.15,
         typedTo: headingTo,
@@ -406,7 +471,6 @@ export function buildScene(
       lead: 0,
       tail: 0,
       stay: 0,
-
       columns: NARROW_COLUMNS,
       typedFrom: time,
       typedTo: time + typed,
@@ -439,7 +503,6 @@ export function buildScene(
       lead: 0,
       tail: 0,
       stay: 0,
-
       columns: NARROW_COLUMNS,
       typedFrom: lastTyped + 1.8,
       typedTo: lastTyped + 2.8,
@@ -451,18 +514,22 @@ export function buildScene(
   }
   const terminalTop = lines.length + TERMINAL_GAP_ROWS
   const terminal: SceneLine[] = []
-  const sungLines = song.filter((line) => line.text.trim()).length
+  let art: Scene["art"] = null
   if (hasEnding && pace >= SHORTEST_ENDING / ENDING_SECONDS) {
-    let at = outroAt + 0.35 * pace
-    const across = Math.min(columns, Number.isFinite(columns) ? columns : NARROW_TERMINAL_COLUMNS)
-    const rowsShown = terminalRows(meta, sungLines, across)
-    rowsShown.forEach((row, index) => {
-      const typing = (index === 0 ? 0.9 : 0.15) * pace
+    const isAbove = !Number.isFinite(columns)
+    const across = isAbove ? NARROW_TERMINAL_COLUMNS : columns
+    const from = outroAt + 0.35 * pace
+    const printed = terminalOf(meta, {
+      sung: song.filter((line) => line.text.trim()).length,
+      columns: across,
+      isAbove,
+      from,
+      pace,
       // it is not done before the song is
-      if (index === rowsShown.length - 1) at = Math.max(at, end - 2.4)
-      terminal.push(...layOut(row, index + 1, across, at, at + typing))
-      at += typing + (index === 0 ? 0.45 : 0.18) * pace
+      doneAt: end - 2.4,
     })
+    terminal.push(...printed.lines)
+    art = printed.art && { ...printed.art, top: printed.art.top + terminalTop * ROW_HEIGHT }
     const text = boundsOf(terminal, terminalTop)
     beats.push({
       kind: "outro",
@@ -470,17 +537,16 @@ export function buildScene(
       lead: 0,
       tail: 0,
       stay: 0,
-
       columns: NARROW_COLUMNS,
-      typedFrom: outroAt + 0.35 * pace,
-      typedTo: at,
+      typedFrom: from,
+      typedTo: printed.to,
       stops: [],
       // the window around the text
       left: -1.4,
       right: Math.max(text.right, across * CHAR_WIDTH * 0.7) + 1.6,
       top: text.top - 2.6,
       bottom: text.bottom + 1.6,
-      shot: OUTRO_SHOT,
+      shot: art ? { ...OUTRO_SHOT, drop: 0.04 } : OUTRO_SHOT,
       ghost: "",
     })
   }
@@ -503,7 +569,7 @@ export function buildScene(
     beat.lead = Math.min(lead, before.stay * 0.4)
     beat.tail = Math.min(tail, beat.stay * 0.4)
   })
-  return { lines, beats, terminal, terminalTop, end }
+  return { lines, beats, terminal, terminalTop, art, end }
 }
 
 /** What a row says at a given time: the number of a pause runs down. */
@@ -607,7 +673,8 @@ function fitOf(beat: Beat, view: { width: number; height: number }, calm: boolea
   const width = Math.max(1, beat.right - beat.left)
   const height = Math.max(ROW_HEIGHT, beat.bottom - beat.top)
   const largest = Math.min(view.width, view.height) * LARGEST_LETTER
-  const [across, along] = beat.kind === "outro" ? [0.84, 0.66] : [0.7, 0.44]
+  // a tall terminal leaves room for the brand above it in a video
+  const [across, along] = beat.kind === "outro" ? [0.84, isNarrow(view) ? 0.52 : 0.66] : [0.7, 0.44]
   const whole = (view.width * across) / width
   const readable = view.width / ((calm ? NARROW_COLUMNS : beat.columns) * CHAR_WIDTH)
   const isCut = beat.kind !== "outro" && isNarrow(view) && whole < readable
@@ -659,7 +726,7 @@ function poseAt(beat: Beat, view: { width: number; height: number }, time: numbe
   }
   return {
     x,
-    y: mix(beat.top, beat.bottom, single ? 0.5 : 0.38 + typed * 0.24),
+    y: mix(beat.top, beat.bottom, single ? 0.5 : beat.kind === "outro" ? 0.47 + typed * 0.06 : 0.38 + typed * 0.24),
     scale,
     yaw: calm ? 0 : tilt.yaw * (walked > 0 ? 1 - walked * walked * (3 - 2 * walked) * 1.6 : 1 - waited * 0.3),
     pitch: calm ? 0 : tilt.pitch * (1 - waited * 0.2),

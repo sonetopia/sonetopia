@@ -127,7 +127,8 @@ describe("the ending of a song that is played", () => {
     )
 
   it("hurries when there is little music left, but is always whole", () => {
-    for (const rest of [1.5, 2, 3, 4, 5, 8]) {
+    // from 5 s on the pause is written down first, which takes a little of it
+    for (const rest of [1.5, 2, 3, 4, 5.5, 8]) {
       const scene = endingWith(rest)
       const outro = scene.beats[scene.beats.length - 1]
       expect(outro.kind).toBe("outro")
@@ -327,6 +328,61 @@ describe("cameraAt", () => {
       const camera = cameraAt(scene, view, time, true)
       expect([camera.yaw, camera.pitch, camera.roll]).toEqual([0, 0, 0])
     }
+  })
+})
+
+describe("the cover in the terminal", () => {
+  const withCover = { ...meta, hasCover: true }
+  const outroOf = (scene: Scene) => scene.beats[scene.beats.length - 1]
+  const rowOf = (scene: Scene, text: string) =>
+    scene.terminal.findIndex((line) => line.glyphs.map((glyph) => glyph.ch).join("").includes(text))
+
+  it("is above the title on a phone, and next to it where there is room", () => {
+    const phone = buildScene(lyrics, withCover, columnsFor(390, 700))
+    const top = (row: number) => (phone.terminalTop + row) * ROW_HEIGHT
+    expect(phone.art!.top).toBeGreaterThanOrEqual(top(1))
+    expect(phone.art!.top + phone.art!.size).toBeLessThanOrEqual(top(rowOf(phone, "Senja")))
+
+    const wide = buildScene(lyrics, withCover, columnsFor(1366, 700))
+    const title = wide.terminal[rowOf(wide, "Senja")].glyphs[0]
+    expect(title.col * CHAR_WIDTH).toBeGreaterThan(wide.art!.left + wide.art!.size)
+    expect((wide.terminalTop + rowOf(wide, "✓")) * ROW_HEIGHT).toBeGreaterThanOrEqual(wide.art!.top + wide.art!.size)
+  })
+
+  it("is whole before the last row, inside the window, however little time there is", () => {
+    for (const size of [{ width: 390, height: 700 }, { width: 1366, height: 700 }]) {
+      for (const duration of [35, 36, 60, 95]) {
+        const scene = buildScene(lyrics, { ...withCover, duration }, columnsFor(size.width, size.height))
+        const { art, terminal } = scene
+        const { left, right, top, bottom, kind } = outroOf(scene)
+        expect(kind).toBe("outro")
+        expect(art!.to).toBeLessThanOrEqual(terminal[terminal.length - 1].glyphs[0].at)
+        expect(art!.to).toBeLessThan(scene.end)
+        expect(art!.left).toBeGreaterThan(left)
+        expect(art!.left + art!.size).toBeLessThan(right)
+        expect(art!.top).toBeGreaterThan(top)
+        expect(art!.top + art!.size).toBeLessThan(bottom)
+      }
+    }
+  })
+
+  it("leaves the terminal below the brand in a video, even with a long title", () => {
+    const title = "Malam Yang Tidak Pernah Selesai Kita Bicarakan"
+    const scene = buildScene(lyrics, { ...withCover, title }, columnsFor(view.width, view.height), { last: 2, end: 14 })
+    const { left, right, top, bottom } = outroOf(scene)
+    const out = new Float64Array(6)
+    const { at } = projection(cameraAt(scene, view, scene.end), view, 0.47)
+    for (const [x, y] of [[left, top], [right, top], [left, bottom], [right, bottom]]) {
+      at(x, y, 0, out)
+      expect(out[5]).toBeGreaterThan(view.height * 0.18)
+      expect(out[5]).toBeLessThan(view.height * 0.82)
+    }
+  })
+
+  it("takes no room when there is none", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    expect(scene.art).toBeNull()
+    expect(scene.terminal).toHaveLength(4)
   })
 })
 

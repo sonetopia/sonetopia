@@ -64,7 +64,10 @@ export function closingOf({
   theme,
   clip,
   ...song
-}: Pick<FrameInput, "theme" | "lines" | "title" | "artist" | "duration"> & { clip: Clip }) {
+}: Pick<FrameInput, "theme" | "lines" | "title" | "artist" | "duration"> & {
+  clip: Clip
+  cover: HTMLImageElement | null
+}) {
   if (theme !== "cinematic") return { end: clip.end, fade: 0 }
   return {
     end: cinematicEnd({ ...song, clip }),
