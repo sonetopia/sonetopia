@@ -86,6 +86,7 @@ function LiveStage({
       lineProgress={lineProgress}
       position={smoothPosition}
       track={track}
+      duration={duration}
       isPlaying={isPlaying}
     />
   )
@@ -247,7 +248,8 @@ export function AnimatedLyricsView({
           continuous={themeMeta.continuous}
           lines={state.lyrics.lines}
           position={scrub ?? position}
-          duration={duration}
+          // the player has no duration until the audio loads (e.g. right after a reload)
+          duration={duration || current.duration}
           isPlaying={isPlaying && scrub === null}
           track={current}
         />

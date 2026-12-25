@@ -1,4 +1,5 @@
 import type { AnimatedThemeId } from "@/lib/animated-lyrics"
+import type { Clip } from "@/lib/cinematic/scene"
 import type { LyricLine } from "@/lib/lyrics"
 
 // 9:16. The themes draw on this 720×1280 grid whatever the export size is; `drawFrame` scales it.
@@ -40,6 +41,8 @@ export type FrameInput = {
   duration: number
   title: string
   artist: string
+  /** The part of the song the video is made of, for a theme that closes it. */
+  clip?: Clip
   /** The app is in dark mode: themes that follow the app's light/dark colours use their dark set. */
   dark: boolean
   assets: FrameAssets

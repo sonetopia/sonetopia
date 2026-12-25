@@ -28,6 +28,8 @@ export type Glyph = {
   sung: boolean
   /** Seconds into the song at which it appears. */
   at: number
+  /** It takes the place of another one, so it lights up where it is instead of landing there. */
+  inPlace?: boolean
 }
 
 /** A row on screen; a long statement is broken over several. */
@@ -35,13 +37,25 @@ export type SceneLine = {
   /** Line number in the file; null for the continuation of a long statement. */
   number: number | null
   glyphs: Glyph[]
+  /** A pause: its number runs down from `seconds`, to be 0 at `until`. */
+  countdown?: { seconds: number; until: number }
 }
 
 /** A word of a statement: when it appears, and where the caret is once it has. */
 export type Stop = { at: number; x: number }
 
-/** How the camera looks at a statement, in degrees. */
-export type Shot = { yaw: number; pitch: number; roll: number; zoom: number }
+/** How the camera looks at a statement. */
+export type Shot = {
+  /** Degrees. */
+  yaw: number
+  pitch: number
+  roll: number
+  zoom: number
+  /** Columns across a narrow picture: the fewer, the closer. */
+  columns: number
+  /** How far below the middle the statement is, as a part of the picture's height. */
+  drop: number
+}
 
 /** One moment the camera stops at. */
 export type Beat = {
@@ -50,10 +64,16 @@ export type Beat = {
   at: number
   lead: number
   tail: number
+  /** Seconds until the next one. */
+  stay: number
+  /** Columns across a narrow picture. */
+  columns: number
   /** Between these the words appear. */
   typedFrom: number
   typedTo: number
   stops: Stop[]
+  /** A pause: when its number is down to 0. */
+  countsTo?: number
   left: number
   right: number
   top: number
@@ -70,7 +90,14 @@ export type Scene = {
   terminal: SceneLine[]
   /** Row the terminal starts at. */
   terminalTop: number
+  /** Where the cover goes in the terminal, and between which times it is printed there. */
+  art: { left: number; top: number; size: number; from: number; to: number } | null
+  /** Seconds into the song at which the film is over; for a clip that can be after its music. */
+  end: number
 }
+
+/** The part of a song a video is made of: up to and including line `last`, until `end` seconds. */
+export type Clip = { last: number; end: number }
 
 const LETTER = /[\p{L}\p{N}\p{M}]/u
 /** Drawn twice as wide as a Latin letter, and written without spaces. */
@@ -82,37 +109,66 @@ const LANGUAGE: ReadonlySet<CodeTokenKind> = new Set(["keyword", "control", "ope
 
 /** Poses the camera picks from. None is steep enough to make the words hard to read. */
 const SHOTS: readonly Shot[] = [
-  { yaw: -24, pitch: 10, roll: -3, zoom: 1 },
-  { yaw: 20, pitch: 14, roll: 2.5, zoom: 0.96 },
-  { yaw: -10, pitch: 26, roll: 1.5, zoom: 1.02 },
-  { yaw: 27, pitch: -6, roll: 4, zoom: 0.94 },
-  { yaw: 9, pitch: -17, roll: -5, zoom: 1.04 },
-  { yaw: -19, pitch: -9, roll: 4.5, zoom: 0.98 },
+  { yaw: -24, pitch: 10, roll: -3, zoom: 1, columns: 19, drop: 0.1 },
+  { yaw: 20, pitch: 14, roll: 2.5, zoom: 0.96, columns: 15, drop: 0.03 },
+  { yaw: -10, pitch: 26, roll: 1.5, zoom: 1.02, columns: 13, drop: 0.12 },
+  { yaw: 27, pitch: -6, roll: 4, zoom: 0.94, columns: 20, drop: 0 },
+  { yaw: 9, pitch: -17, roll: -5, zoom: 1.04, columns: 12, drop: 0.06 },
+  { yaw: -19, pitch: -9, roll: 4.5, zoom: 0.98, columns: 17, drop: 0.14 },
 ]
-const INTRO_SHOT: Shot = { yaw: -16, pitch: 22, roll: -2, zoom: 0.9 }
-const OUTRO_SHOT: Shot = { yaw: 7, pitch: 8, roll: -1, zoom: 0.92 }
+const INTRO_SHOT: Shot = { yaw: -16, pitch: 22, roll: -2, zoom: 0.9, columns: 20, drop: 0 }
+const PAUSE_SHOT: Shot = { ...INTRO_SHOT, yaw: 16, zoom: 0.8, drop: 0.08 }
+const OUTRO_SHOT: Shot = { yaw: 7, pitch: 8, roll: -1, zoom: 0.92, columns: 20, drop: 0 }
 
-const OVERVIEW_SHOT: Shot = { yaw: 14, pitch: 24, roll: 2, zoom: 1.1 }
+const OVERVIEW_SHOT: Shot = { yaw: 14, pitch: 24, roll: 2, zoom: 1.1, columns: 20, drop: 0 }
 
 const LEAD_SECONDS = 0.38
+/** Setting off earlier than this is for lines that leave the time for it. */
+const LONGEST_LEAD = 0.55
 const TAIL_SECONDS = 0.5
+const SHORTEST_TAIL = 0.3
 /** Longest time one word is given, so a line before a long silence is not typed in slow motion. */
 const SECONDS_PER_WORD = 0.52
 const TERMINAL_GAP_ROWS = 9
 /** Seconds of music after the last word that are too many to spend on one shot. */
 const LONG_ENDING = 16
+/** What the terminal takes at its own pace, from the moment the camera leaves for it. */
+export const ENDING_SECONDS = 4.5
+/** With less than this left it would only be a flash, so the camera stays at the last words. */
+const SHORTEST_ENDING = 1.5
+/** How long the camera stays at the last words at most, once they are written. */
+const LINGER_SECONDS = 1.2
+/** A clip can wait for a long last note, which would otherwise fade out with the music. */
+const CLIP_LINGER_SECONDS = 3
 
 /** Too narrow for a whole statement: it stays on one line and the camera moves along with it. */
-const isNarrow = ({ width, height }: { width: number; height: number }) => width < height
+export const isNarrow = ({ width, height }: { width: number; height: number }) => width < height
 
 /** Columns a statement may take before it is broken, by the shape of the picture. */
 export function columnsFor(width: number, height: number) {
   return isNarrow({ width, height }) ? Infinity : Math.round(Math.min(44, (width / height) * 27))
 }
-/** Columns across a narrow picture. */
+/** Columns across a narrow picture, from the closest shot to the widest. */
+const CLOSE_COLUMNS = 12
 const NARROW_COLUMNS = 20
+/** Seconds a word stays in the picture at least, while the camera follows the caret. */
+const READING_SECONDS = 0.75
+/** Where the caret is across a narrow picture. */
+const CARET_ACROSS = 0.75
+/** What is left free after the end of a line, as a part of half a narrow picture. */
+const END_SPACE = 0.4
+/** Seconds the camera is behind the caret: about what the letters of a word need to appear. */
+const CARET_LAG = 0.12
+/** The camera has crept most of its way after this long. */
+const CREEP_SECONDS = 4
 /** The terminal stands still, so there everything has to fit. */
 const NARROW_TERMINAL_COLUMNS = 30
+/** Rows the cover takes: next to the title, or above it when the terminal is narrow. */
+const ART_ROWS = { beside: 5, above: 7 }
+/** Columns the text starts at next to a cover, as an indent: two columns each. */
+const BESIDE_INDENT = 8
+/** Seconds in which the cover is printed. */
+const ART_SECONDS = 0.7
 
 type Letter = Omit<Glyph, "col" | "at"> & { group: number; breakBefore: boolean }
 
@@ -245,11 +301,20 @@ function shortFilename(title: string, room: number) {
   return `${words.join("-").slice(0, Math.max(1, room - 3))}.js`
 }
 
+type Meta = {
+  title: string
+  artist: string
+  duration: number
+  /** There is a cover to show in the terminal. */
+  hasCover?: boolean
+}
+
 function terminalRows(
-  { title, artist, duration }: { title: string; artist: string; duration: number },
+  { title, artist, duration }: Meta,
   sung: number,
-  columns: number
-): CodeRow[] {
+  columns: number,
+  indent: number
+): { command: CodeRow; about: CodeRow[]; done: CodeRow } {
   const row = (kind: CodeTokenKind, text: string, indent = 0): CodeRow => ({
     kind: "scaffold",
     lyricIndex: -1,
@@ -266,15 +331,78 @@ function terminalRows(
     kind: "comment",
     text: `${sung} ${sung === 1 ? "line" : "lines"}${duration > 0 ? ` in ${length}` : ""}`,
   })
-  return [command, row("fn", title, 1), ...(artist ? [row("ident", artist, 1)] : []), done]
+  return { command, about: [row("fn", title, indent), ...(artist ? [row("ident", artist, indent)] : [])], done }
 }
 
+/** What the terminal prints, a row at a time from `from` on, and the cover among it. */
+function terminalOf(
+  meta: Meta,
+  { sung, columns, isAbove, from, pace, doneAt }: {
+    sung: number
+    columns: number
+    /** The cover goes above the title instead of next to it. */
+    isAbove: boolean
+    from: number
+    pace: number
+    /** The last row waits for this. */
+    doneAt: number
+  }
+) {
+  const isBeside = Boolean(meta.hasCover) && !isAbove
+  const { command, about, done } = terminalRows(meta, sung, columns, isBeside ? BESIDE_INDENT : 1)
+  const lines: SceneLine[] = []
+  let at = from
+  const print = (row: CodeRow, typing: number, rest: number) => {
+    lines.push(...layOut(row, lines.length + 1, columns, at, at + typing * pace))
+    at += (typing + rest) * pace
+  }
+  const skip = (rows: number) => {
+    for (let row = 0; row < rows; row += 1) lines.push({ number: null, glyphs: [] })
+  }
+
+  print(command, 0.9, meta.hasCover ? 0.3 : 0.45)
+  const rows = isAbove ? ART_ROWS.above : ART_ROWS.beside
+  const size = rows * ROW_HEIGHT - 0.5
+  const art = meta.hasCover
+    ? { left: 2 * CHAR_WIDTH, top: lines.length * ROW_HEIGHT + 0.25, size, from: at, to: at + ART_SECONDS * pace }
+    : null
+  if (art && isAbove) {
+    skip(rows)
+    at = art.to
+  } else if (art) {
+    at += 0.15 * pace
+    skip(1)
+  }
+  about.forEach((row) => print(row, 0.15, 0.18))
+  if (art && isBeside) {
+    skip(1 + rows - lines.length)
+    at = Math.max(at, art.to)
+  }
+  at = Math.max(at, doneAt)
+  print(done, 0.15, 0.18)
+  return { lines, art, to: at }
+}
+
+/** A clip is a song that stops after its last line: what is sung next is not in the file. */
+function cutAfter(lyrics: LyricLine[], last: number): LyricLine[] {
+  const next = lyrics[last + 1]
+  return [...lyrics.slice(0, last + 1), ...(next ? [{ ...next, text: "" }] : [])]
+}
+
+/**
+ * Lays out the whole film. A clip always ends in the terminal, if need be after its music; a song
+ * that is played cannot wait for that, so there the terminal hurries, or is left out.
+ */
 export function buildScene(
-  lyrics: LyricLine[],
-  meta: { title: string; artist: string; duration: number },
-  columns: number
+  song: LyricLine[],
+  meta: Meta,
+  columns: number,
+  clip?: Clip
 ): Scene {
-  const rows = buildCodeDocument(lyrics, meta)
+  const lyrics = clip ? cutAfter(song, clip.last) : song
+  const musicEnd = clip?.end ?? meta.duration
+  const linger = clip ? CLIP_LINGER_SECONDS : LINGER_SECONDS
+  const rows = buildCodeDocument(lyrics, { ...meta, duration: musicEnd })
   const firstTime = lyrics[0]?.time ?? 0
   const lines: SceneLine[] = []
   const beats: Beat[] = []
@@ -296,6 +424,7 @@ export function buildScene(
   }
 
   let lastTyped = 0
+  let wordsEnd = rows.some((row) => row.kind === "lyric") ? 0 : musicEnd
   rows.forEach((row) => {
     if (row.kind === "scaffold") {
       const isHeading = beats.length === 0 && row.tokens[0]?.kind === "comment"
@@ -310,6 +439,8 @@ export function buildScene(
         at: -Infinity,
         lead: 0,
         tail: 0,
+        stay: 0,
+        columns: NARROW_COLUMNS,
         typedFrom: 0.15,
         typedTo: headingTo,
         ...bounds,
@@ -320,41 +451,59 @@ export function buildScene(
     }
 
     const { time, text } = lyrics[row.lyricIndex]
-    const next = lyrics[row.lyricIndex + 1]?.time ?? Math.max(time + 4, meta.duration)
+    const next = lyrics[row.lyricIndex + 1]?.time ?? Math.max(time + 4, musicEnd)
     const length = Math.max(0, next - time)
     const words = text.split(/\s+/).filter(Boolean).length
     const typed = Math.min(length * 0.78, 0.3 + Math.max(1, words) * SECONDS_PER_WORD)
     flush(time - Math.min(0.3, length * 0.2))
     const bounds = place(row, time, time + typed)
     const sung = text.trim() !== ""
+    const countsTo = sung ? undefined : next
+    if (!sung) {
+      const seconds = Number(row.tokens.find((token) => token.kind === "number")?.text)
+      const line = lines[lines.length - 1]
+      if (seconds > 0) line.countdown = { seconds, until: next }
+    }
     const previous = beats[beats.length - 1]?.shot ?? INTRO_SHOT
     beats.push({
       kind: sung ? "line" : "pause",
       at: time,
       lead: 0,
       tail: 0,
+      stay: 0,
+      columns: NARROW_COLUMNS,
       typedFrom: time,
       typedTo: time + typed,
+      countsTo,
       ...bounds,
-      shot: sung ? shotFor(text, previous) : { ...INTRO_SHOT, yaw: -INTRO_SHOT.yaw, zoom: 0.62 },
+      shot: sung ? shotFor(text, previous) : PAUSE_SHOT,
       ghost: ghostOf(text),
     })
     lastTyped = time + typed
+    // with no line after it, where it stops is a guess, so then the ending gets its time first
+    const least = row.lyricIndex + 1 < lyrics.length ? linger : sung ? 0.4 : 0
+    const spare = musicEnd - lastTyped - ENDING_SECONDS
+    wordsEnd = Math.min(next, lastTyped + Math.min(linger, Math.max(least, spare)))
   })
   flush(lastTyped + 0.4)
 
   // The song ends in a terminal that has run the file. When the music goes on for long after the
   // last word, the camera first steps back to look at what has been written.
-  const last = lyrics[lyrics.length - 1]
-  const music = meta.duration - lastTyped
-  const end = lastTyped + (music > LONG_ENDING ? music - 10 : Math.max(0.6, Math.min(1.8, music - 4.5)))
-  if (last && music > LONG_ENDING) {
+  const hasEnding = clip !== undefined || lyrics.length > 0
+  const canWait = clip !== undefined || musicEnd <= 0
+  const end = canWait ? Math.max(musicEnd, wordsEnd + ENDING_SECONDS) : musicEnd
+  const pace = Math.min(1, (end - wordsEnd) / ENDING_SECONDS)
+  const isLong = beats.length > 1 && end - lastTyped > LONG_ENDING
+  const outroAt = isLong ? end - 10 : wordsEnd + LEAD_SECONDS * pace
+  if (isLong) {
     const top = Math.max(0, lines.length - 9)
     beats.push({
       kind: "pause",
       at: lastTyped + 1.8,
       lead: 0,
       tail: 0,
+      stay: 0,
+      columns: NARROW_COLUMNS,
       typedFrom: lastTyped + 1.8,
       typedTo: lastTyped + 2.8,
       stops: [],
@@ -365,47 +514,84 @@ export function buildScene(
   }
   const terminalTop = lines.length + TERMINAL_GAP_ROWS
   const terminal: SceneLine[] = []
-  const sungLines = lyrics.filter((line) => line.text.trim()).length
-  if (last) {
-    let at = end + 0.35
-    const across = Math.min(columns, Number.isFinite(columns) ? columns : NARROW_TERMINAL_COLUMNS)
-    const rowsShown = terminalRows(meta, sungLines, across)
-    rowsShown.forEach((row, index) => {
-      const typing = index === 0 ? 0.9 : 0.15
+  let art: Scene["art"] = null
+  if (hasEnding && pace >= SHORTEST_ENDING / ENDING_SECONDS) {
+    const isAbove = !Number.isFinite(columns)
+    const across = isAbove ? NARROW_TERMINAL_COLUMNS : columns
+    const from = outroAt + 0.35 * pace
+    const printed = terminalOf(meta, {
+      sung: song.filter((line) => line.text.trim()).length,
+      columns: across,
+      isAbove,
+      from,
+      pace,
       // it is not done before the song is
-      if (index === rowsShown.length - 1) at = Math.max(at, meta.duration - 2.4)
-      terminal.push(...layOut(row, index + 1, across, at, at + typing))
-      at += typing + (index === 0 ? 0.45 : 0.18)
+      doneAt: end - 2.4,
     })
+    terminal.push(...printed.lines)
+    art = printed.art && { ...printed.art, top: printed.art.top + terminalTop * ROW_HEIGHT }
     const text = boundsOf(terminal, terminalTop)
     beats.push({
       kind: "outro",
-      at: end,
+      at: outroAt,
       lead: 0,
       tail: 0,
-      typedFrom: end + 0.35,
-      typedTo: at,
+      stay: 0,
+      columns: NARROW_COLUMNS,
+      typedFrom: from,
+      typedTo: printed.to,
       stops: [],
       // the window around the text
       left: -1.4,
       right: Math.max(text.right, across * CHAR_WIDTH * 0.7) + 1.6,
       top: text.top - 2.6,
       bottom: text.bottom + 1.6,
-      shot: OUTRO_SHOT,
+      shot: art ? { ...OUTRO_SHOT, drop: 0.04 } : OUTRO_SHOT,
       ghost: "",
     })
   }
 
-  // The camera has always arrived before it leaves again, however fast the lines follow.
+  // The camera has always arrived before it leaves again, however fast the lines follow. It moves
+  // at their pace: quickly between short ones, so that the last word can still be read, and calmly
+  // when there is time.
   beats.forEach((beat, index) => {
+    beat.stay = Math.max(0, (beats[index + 1]?.at ?? Infinity) - Math.max(0, beat.at))
+    if (beat.kind === "line") beat.columns = columnsAcross(beat)
     const before = beats[index - 1]
     if (!before) return
-    const sinceBefore = beat.at - Math.max(0, before.at)
-    const untilNext = (beats[index + 1]?.at ?? Infinity) - beat.at
-    beat.lead = Math.min(LEAD_SECONDS, Math.max(0, sinceBefore) * 0.4)
-    beat.tail = Math.min(beat.kind === "outro" ? 1.1 : TAIL_SECONDS, Math.max(0, untilNext) * 0.4)
+    const [lead, tail] =
+      beat.kind === "outro"
+        ? [LEAD_SECONDS * pace, 1.1 * pace]
+        : [
+            Math.min(LONGEST_LEAD, Math.max(0.16, (beat.at - before.typedTo) * 0.5)),
+            Math.min(TAIL_SECONDS, Math.max(SHORTEST_TAIL, beat.stay * 0.15)),
+          ]
+    beat.lead = Math.min(lead, before.stay * 0.4)
+    beat.tail = Math.min(tail, beat.stay * 0.4)
   })
-  return { lines, beats, terminal, terminalTop }
+  return { lines, beats, terminal, terminalTop, art, end }
+}
+
+/** What a row says at a given time: the number of a pause runs down. */
+export function glyphsAt({ glyphs, countdown }: SceneLine, time: number): Glyph[] {
+  if (!countdown) return glyphs
+  const { seconds, until } = countdown
+  const left = Math.min(seconds, Math.max(0, Math.ceil(until - time)))
+  if (left === seconds) return glyphs
+  const first = glyphs.findIndex((glyph) => glyph.kind === "number")
+  const digits = String(left)
+  const gone = String(seconds).length - digits.length
+  return [
+    ...glyphs.slice(0, first),
+    ...Array.from(digits, (ch, index): Glyph => {
+      // it has been there since the highest number that has this digit in this place
+      const unit = 10 ** (digits.length - 1 - index)
+      const highest = (Math.floor(left / unit) + 1) * unit - 1
+      const { at } = glyphs[first]
+      return { ...glyphs[first + index], ch, inPlace: true, at: highest >= seconds ? at : Math.max(at, until - highest) }
+    }),
+    ...glyphs.slice(first + digits.length + gone).map((glyph) => ({ ...glyph, col: glyph.col - gone })),
+  ]
 }
 
 export type Camera = {
@@ -421,6 +607,10 @@ export type Camera = {
   /** Where the light of the caret is. */
   lampX: number
   lampY: number
+  /** How bright it is; 1 while there is singing. */
+  light: number
+  /** How far below the middle of the picture the point is, as a part of its height. */
+  drop: number
   /** Half the height of what is in focus, around `y`. */
   focus: number
   /** The beat it is at, or on its way to, and how far on its way it is (0..1). */
@@ -454,37 +644,94 @@ function caretAt(stops: Stop[], time: number) {
   return sum / 7
 }
 
-function poseAt(beat: Beat, view: { width: number; height: number }, time: number, calm: boolean) {
+/** How much closer the camera creeps while it stays at a beat: further when it has long. */
+const creepOf = ({ kind, stay }: Beat) => (kind === "outro" ? 0.07 : Math.min(0.18, Math.max(0.04, stay * 0.03)))
+
+/**
+ * Columns that a narrow picture shows of a line. A short line is filmed closer; one that is fast or
+ * has long words is not, because a word has to be in the picture until the next one is there.
+ */
+function columnsAcross(beat: Beat) {
+  const { shot, left, right, typedFrom, typedTo, stops } = beat
+  const columns = (right - left) / CHAR_WIDTH
+  // half the width that has the start of a word at the left edge when the next word appears
+  const halves = stops.map((_, index) => {
+    const start = stops[index - 1]?.x ?? left
+    const caret = caretAt(stops, (stops[index + 1]?.at ?? typedTo) - CARET_LAG)
+    return Math.min((right - start) / (2 - END_SPACE), (caret - start) / (CARET_ACROSS * 2))
+  })
+  const words = (Math.max(0, ...halves) * 2) / CHAR_WIDTH
+  const fast = ((columns / Math.max(0.1, typedTo - typedFrom)) * READING_SECONDS) / CARET_ACROSS
+  // by then the camera has come closer already
+  const grown = shot.zoom * (1 + (1 - Math.exp((typedFrom - typedTo) / CREEP_SECONDS)) * creepOf(beat))
+  const least = Math.max(CLOSE_COLUMNS, Math.max(words + 1, fast) * grown)
+  return Math.min(NARROW_COLUMNS, Math.max(least, Math.min(shot.columns, columns)))
+}
+
+/** Pixels per em that show a beat, and whether the picture is too narrow for all of it. */
+function fitOf(beat: Beat, view: { width: number; height: number }, calm: boolean) {
   const width = Math.max(1, beat.right - beat.left)
   const height = Math.max(ROW_HEIGHT, beat.bottom - beat.top)
   const largest = Math.min(view.width, view.height) * LARGEST_LETTER
-  const [across, along] = beat.kind === "outro" ? [0.84, 0.66] : [0.7, 0.44]
+  // a tall terminal leaves room for the brand above it in a video
+  const [across, along] = beat.kind === "outro" ? [0.84, isNarrow(view) ? 0.52 : 0.66] : [0.7, 0.44]
   const whole = (view.width * across) / width
-  const readable = view.width / (NARROW_COLUMNS * CHAR_WIDTH)
+  const readable = view.width / ((calm ? NARROW_COLUMNS : beat.columns) * CHAR_WIDTH)
   const isCut = beat.kind !== "outro" && isNarrow(view) && whole < readable
-  const fit = Math.min(isCut ? readable : whole, (view.height * along) / height, largest)
+  return { fit: Math.min(isCut ? readable : whole, (view.height * along) / height, largest), isCut }
+}
+
+/** Degrees the camera is turned when it gets to a beat: less when it has to leave soon. */
+export function tiltOf({ shot, stay, kind }: Beat) {
+  const swing = kind === "line" ? Math.min(1, Math.max(0.6, stay / 3)) : 1
+  return { yaw: shot.yaw * swing, pitch: shot.pitch * swing, roll: shot.roll * swing }
+}
+
+/** The light goes down in a pause, beats with its seconds, and flares up when the singing is back. */
+function lightAt(scene: Scene, index: number, time: number, calm: boolean) {
+  const { kind, at, typedTo, countsTo } = scene.beats[index]
+  if (countsTo !== undefined) {
+    const down = smooth(clamp01((time - typedTo) / 2.5))
+    const left = countsTo - time
+    const pulse = calm || left < 0 ? 0 : Math.exp(-(Math.ceil(left) - left) * 5)
+    return 1 - down * (0.6 - pulse * 0.22)
+  }
+  const isBack = kind === "line" && scene.beats[index - 1]?.countsTo !== undefined
+  if (calm || !isBack || time < at) return 1
+  return 1 + 0.35 * Math.exp(-(time - at) / 0.7)
+}
+
+function poseAt(beat: Beat, view: { width: number; height: number }, time: number, calm: boolean) {
+  const width = Math.max(1, beat.right - beat.left)
+  const height = Math.max(ROW_HEIGHT, beat.bottom - beat.top)
+  const { fit, isCut } = fitOf(beat, view, calm)
   const typed = clamp01((time - beat.typedFrom) / Math.max(0.01, beat.typedTo - beat.typedFrom))
   const single = height < ROW_HEIGHT * 1.5
   const centre = (beat.left + beat.right) / 2
   // while it waits, the camera keeps creeping in
-  const waited = 1 - Math.exp(-Math.max(0, time - Math.max(0, beat.at)) / 4)
-  const scale = fit * (calm ? 0.9 : beat.shot.zoom * (1 + waited * 0.07))
-  const caret = beat.stops.length > 0 ? caretAt(beat.stops, time) : mix(beat.left, beat.right, typed)
+  const since = Math.max(0, time - Math.max(0, beat.at))
+  const waited = 1 - Math.exp(-since / CREEP_SECONDS)
+  const scale = fit * (calm ? 0.9 : beat.shot.zoom * (1 + waited * creepOf(beat)))
+  // and where nothing is sung it slowly walks around to the other side
+  const walked = beat.kind === "intro" || beat.kind === "pause" ? clamp01(since / Math.max(1, beat.stay)) : 0
+  const tilt = tiltOf(beat)
+  const caret = beat.stops.length > 0 ? caretAt(beat.stops, time - CARET_LAG) : mix(beat.left, beat.right, typed)
   let x = centre + (single && !calm ? (typed - 0.5) * width * 0.12 : 0)
   if (isCut) {
     // from the start of the line to its end, with the caret well right of the middle, so that the
     // words before it can still be read
     const half = view.width / 2 / scale
-    const [first, last] = [beat.left + half * 0.7, beat.right - half * 0.6]
-    x = single ? Math.max(first, Math.min(last, caret - half * 0.5)) : first
+    const [first, last] = [beat.left + half * 0.7, beat.right - half * (1 - END_SPACE)]
+    x = single ? Math.max(first, Math.min(last, caret - half * (CARET_ACROSS * 2 - 1))) : first
   }
   return {
     x,
-    y: mix(beat.top, beat.bottom, single ? 0.5 : 0.38 + typed * 0.24),
+    y: mix(beat.top, beat.bottom, single ? 0.5 : beat.kind === "outro" ? 0.47 + typed * 0.06 : 0.38 + typed * 0.24),
     scale,
-    yaw: calm ? 0 : beat.shot.yaw * (1 - waited * 0.3),
-    pitch: calm ? 0 : beat.shot.pitch * (1 - waited * 0.2),
-    roll: calm ? 0 : beat.shot.roll,
+    yaw: calm ? 0 : tilt.yaw * (walked > 0 ? 1 - walked * walked * (3 - 2 * walked) * 1.6 : 1 - waited * 0.3),
+    pitch: calm ? 0 : tilt.pitch * (1 - waited * 0.2),
+    roll: calm ? 0 : tilt.roll,
+    drop: calm ? 0 : beat.shot.drop * (isNarrow(view) ? 1 : 0.5),
     lampX: single ? caret : isCut ? x : mix(centre, beat.right, typed * 0.3),
     focus: height / 2,
     lampY: single ? (beat.top + beat.bottom) / 2 : mix(beat.top, beat.bottom, 0.2 + typed * 0.6),
@@ -522,6 +769,8 @@ export function cameraAt(
     roll: (mix(from.roll, to.roll, arrival) + hand * sway(time, 3) * 0.35) * RADIANS,
     lampX: mix(from.lampX, to.lampX, arrival),
     lampY: mix(from.lampY, to.lampY, arrival),
+    light: mix(arrival < 1 ? lightAt(scene, index - 1, time, calm) : 1, lightAt(scene, index, time, calm), arrival),
+    drop: mix(from.drop, to.drop, arrival),
     focus: mix(from.focus, to.focus, arrival),
     beat: index,
     arrival,
@@ -529,8 +778,8 @@ export function cameraAt(
 }
 
 /** Pixels per em when the camera has arrived at a beat and stands still. */
-export function restingScale(beat: Beat, view: { width: number; height: number }) {
-  return poseAt(beat, view, beat.typedTo, true).scale
+export function restingScale(beat: Beat, view: { width: number; height: number }, calm: boolean) {
+  return fitOf(beat, view, calm).fit * (calm ? 0.9 : beat.shot.zoom)
 }
 
 export type Projection = {
@@ -561,7 +810,7 @@ export function projection(camera: Camera, view: { width: number; height: number
   const back = turn(0, 0, 1)
   const distance = (Math.max(view.width, view.height * 0.8) / scale) * 1.05
   const originX = view.width / 2
-  const originY = view.height * centreY
+  const originY = view.height * (centreY + camera.drop)
 
   return {
     distance,

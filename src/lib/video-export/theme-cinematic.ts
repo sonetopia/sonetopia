@@ -1,4 +1,5 @@
 import { lampOf } from "@/lib/cinematic/lamp"
+import { mosaicOf } from "@/lib/cinematic/mosaic"
 import { CinematicPainter } from "@/lib/cinematic/paint"
 import { buildScene, columnsFor, type Scene } from "@/lib/cinematic/scene"
 import type { LyricLine } from "@/lib/lyrics"
@@ -19,25 +20,32 @@ const painter = new CinematicPainter()
 /** Gives the memory back that drawing took. */
 export const releaseCinematic = () => painter.release()
 
-/** The whole film is laid out once per song. */
-function sceneFor({ lines, title, artist, duration }: FrameInput) {
-  const key = `${title}\n${artist}\n${duration}`
+type Song = Pick<FrameInput, "lines" | "title" | "artist" | "duration" | "clip"> & { cover: HTMLImageElement | null }
+
+/** The whole film is laid out once per clip. */
+function sceneFor({ lines, title, artist, duration, clip, cover }: Song) {
+  const hasCover = mosaicOf(cover) !== null
+  const key = [title, artist, duration, clip?.last, clip?.end, hasCover].join("\n")
   const known = scenes.get(lines)
   if (known?.key === key) return known.scene
-  const scene = buildScene(lines, { title, artist, duration }, columnsFor(FRAME_WIDTH, FRAME_HEIGHT))
+  const scene = buildScene(lines, { title, artist, duration, hasCover }, columnsFor(FRAME_WIDTH, FRAME_HEIGHT), clip)
   scenes.set(lines, { key, scene })
   return scene
 }
 
+/** Seconds into the song at which the film of a clip is over, with the terminal it ends in. */
+export const cinematicEnd = (song: Song) => sceneFor(song).end
+
 /** Code filmed by a moving camera; the same picture as on screen, in the shape of a phone. */
 export function drawCinematic(ctx: CanvasRenderingContext2D, input: FrameInput) {
   painter.paint(ctx, {
-    scene: sceneFor(input),
+    scene: sceneFor({ ...input, cover: input.assets.cover }),
     time: input.time,
     width: FRAME_WIDTH,
     height: FRAME_HEIGHT,
     pixelRatio: ctx.canvas.width / FRAME_WIDTH,
     lamp: lampOf(input.assets.cover),
+    mosaic: mosaicOf(input.assets.cover),
     centreY: (SAFE_TOP + SAFE_BOTTOM) / 2 / FRAME_HEIGHT,
   })
 

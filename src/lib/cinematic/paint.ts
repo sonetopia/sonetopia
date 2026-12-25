@@ -1,13 +1,17 @@
 import type { CodeTokenKind } from "@/lib/animated-lyrics"
 import { LetterAtlas, freeCanvas, type Lettering, type Sprite } from "@/lib/cinematic/letter-atlas"
+import { MOSAIC_SIDE, type Mosaic } from "@/lib/cinematic/mosaic"
 import {
   CHAR_WIDTH,
   LARGEST_LETTER,
   ROW_HEIGHT,
   cameraAt,
   columnsOf,
+  glyphsAt,
+  isNarrow,
   projection,
   restingScale,
+  tiltOf,
   type Camera,
   type Glyph,
   type Projection,
@@ -52,6 +56,8 @@ const GRAIN = 384
 const EMPTY_ROWS = 22
 /** A row this far from the ones the camera looks at is entirely out of focus. */
 const FOCUS_ROWS = 3.4
+/** On a narrow picture a word that fits is no taller than the line, so it hangs this far below it. */
+const GHOST_DROP = 0.25
 /** Rows whose sharp letters are prepared before the camera gets to them. */
 const ROWS_AHEAD = 6
 
@@ -63,12 +69,17 @@ const glowOf = (color: Rgb, lamp: Rgb) => css(blend(color, lamp, 0.55))
 /** A letter in its own colour, and in the white it lands in. */
 const letteringsOf = ({ ch, kind, sung }: Glyph): Lettering[] =>
   ch === " " ? [] : [COLOR[kind], WHITE].map((color) => [ch, fontOf(kind, sung), css(color)])
+/** The letters of a row, and for a pause every digit it can count down with. */
+const glyphsOf = ({ glyphs, countdown }: SceneLine): Glyph[] => {
+  const digit = countdown && glyphs.find(({ kind }) => kind === "number")
+  return digit ? [...glyphs, ...Array.from("0123456789", (ch) => ({ ...digit, ch }))] : glyphs
+}
 /** Everything these rows are drawn with: what is in the margin, and their letters. */
 const letteringsIn = (lines: SceneLine[]): Lettering[] => [
   ...["~", ...lines.map((line) => String(line.number ?? ""))].map(
     (label): Lettering => [label, fontOf("punct", false), css(COLOR.punct)]
   ),
-  ...lines.flatMap((line) => line.glyphs.flatMap(letteringsOf)),
+  ...lines.flatMap((line) => glyphsOf(line).flatMap(letteringsOf)),
 ]
 const step = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
@@ -90,6 +101,8 @@ export type Picture = {
   pixelRatio: number
   /** Colour of the one light in the scene, the caret. */
   lamp: Rgb
+  /** The cover, for the terminal of a scene that has a place for it. */
+  mosaic?: Mosaic | null
   calm?: boolean
   /** Where the camera's target is in the picture; lower than 0.5 leaves room at the bottom. */
   centreY?: number
@@ -107,7 +120,7 @@ export async function loadCinematicFonts(text: string) {
 }
 
 /** A picture on its way to the canvas. */
-type Frame = Required<Picture> & { camera: Camera; page: Projection }
+type Frame = Required<Omit<Picture, "mosaic">> & Pick<Picture, "mosaic"> & { camera: Camera; page: Projection }
 /** A helper canvas. */
 type Layer = CanvasRenderingContext2D
 type Box = [left: number, top: number, right: number, bottom: number]
@@ -189,7 +202,7 @@ export class CinematicPainter {
       // out of focus any row can be in the picture; these are small enough to have the whole song
       const lines = [...scene.lines, ...scene.terminal]
       const glows = lines
-        .flatMap((line) => line.glyphs)
+        .flatMap(glyphsOf)
         .filter(({ ch }) => ch !== " ")
         .map(({ ch, kind, sung }): Lettering => [ch, fontOf(kind, sung), glowOf(COLOR[kind], lamp)])
       this.small.prepare([...letteringsIn(lines), ...glows])
@@ -267,7 +280,7 @@ export class CinematicPainter {
     if (!page.at(camera.lampX, camera.lampY, 2, this.spot)) return
     const x = this.spot[4] * pixels
     const y = this.spot[5] * pixels
-    const flicker = 1 + Math.sin(time * 7.3) * 0.02 + Math.sin(time * 11.9) * 0.015
+    const flicker = camera.light * (1 + Math.sin(time * 7.3) * 0.02 + Math.sin(time * 11.9) * 0.015)
     const light = ctx.createRadialGradient(x, y, 0, x, y, Math.max(across, along) * 0.72)
     light.addColorStop(0, css(lamp, 0.34 * flicker))
     light.addColorStop(0.16, css(lamp, 0.19 * flicker))
@@ -281,23 +294,26 @@ export class CinematicPainter {
   /** The word that matters most, far behind the page. */
   private paintGhosts(ctx: Layer, { scene, width, height, lamp, calm, camera, page }: Frame) {
     const pixels = ctx.canvas.width / width
+    const narrow = isNarrow({ width, height })
     for (const [index, presence] of [
       [camera.beat, camera.arrival],
       [camera.beat - 1, 1 - camera.arrival],
     ]) {
       const beat = scene.beats[index]
       if (!beat?.ghost || presence <= 0) continue
-      const [word, scale] = [this.medium.get(beat.ghost, GHOST_FONT, css(lamp)), restingScale(beat, { width, height })]
+      const [word, scale] = [this.medium.get(beat.ghost, GHOST_FONT, css(lamp)), restingScale(beat, { width, height }, calm)]
       const em = word.height / 1.5
       const depth = page.distance * 0.55
       // how wide the word is allowed to look, given that it hangs further away
-      const size = Math.min((width * 0.86 * em) / (word.width - word.originX * 2), height * 0.42) * (1.55 / scale)
+      const size = Math.min((width * (narrow ? 0.8 : 0.86) * em) / (word.width - word.originX * 2), height * 0.42) * (1.55 / scale)
       // straight behind the line for a camera that stands where this shot has it; something this far
       // away hardly moves when the camera follows a long line
-      const [yaw, pitch] = calm ? [0, 0] : [beat.shot.yaw, beat.shot.pitch].map((angle) => (angle * Math.PI) / 180)
-      const middle = mix((beat.left + beat.right) / 2, camera.x, 0.85)
+      const tilt = tiltOf(beat)
+      const [yaw, pitch] = calm ? [0, 0] : [tilt.yaw, tilt.pitch].map((angle) => (angle * Math.PI) / 180)
+      const middle = mix((beat.left + beat.right) / 2, camera.x, narrow ? 0.96 : 0.85)
       const x = middle - depth * Math.tan(yaw)
-      const y = (beat.top + beat.bottom) / 2 + (depth * Math.tan(pitch)) / Math.cos(yaw)
+      const below = narrow ? ((GHOST_DROP - (calm ? 0 : beat.shot.drop)) * height * 1.55) / scale : 0
+      const y = (beat.top + beat.bottom) / 2 + (depth * Math.tan(pitch)) / Math.cos(yaw) + below
       if (!page.at(x, y, depth, this.spot)) continue
       ctx.globalAlpha = 0.14 * presence
       this.stamp(ctx, pixels, word, size / em, word.width / 2)
@@ -311,7 +327,7 @@ export class CinematicPainter {
     const reach = (width / camera.scale) * 1.1
     const box: Box = [camera.x - reach, camera.y - camera.focus, camera.x + reach, camera.y + camera.focus]
     if (!this.trace(ctx, pixelRatio, page, box)) return
-    ctx.fillStyle = css(lamp, 0.055)
+    ctx.fillStyle = css(lamp, 0.055 * camera.light)
     ctx.fill()
   }
 
@@ -375,7 +391,7 @@ export class CinematicPainter {
       if (!isWritten) continue
 
       const live = y > beat.top && y < beat.bottom
-      for (const { ch, kind, sung, col, at } of lines[row].glyphs) {
+      for (const { ch, kind, sung, col, at, inPlace } of glyphsAt(lines[row], time)) {
         const age = time - at
         if (age < 0) break
         const x = col * CHAR_WIDTH
@@ -386,9 +402,9 @@ export class CinematicPainter {
         if (age > COOLING * 5) {
           write(ch, font, x, y, 0, color, light * (sung ? 1 : 0.5))
         } else {
-          const fall = Math.pow(1 - Math.min(1, age / LANDING), 3)
+          const fall = inPlace ? 0 : Math.pow(1 - Math.min(1, age / LANDING), 3)
           const heat = Math.exp(-age / COOLING) * (sung ? 1 : 0.45)
-          const alpha = Math.min(1, age / 0.07) * light * (sung ? 1 : 0.5 + heat * 0.4)
+          const alpha = (inPlace ? 1 : Math.min(1, age / 0.07)) * light * (sung ? 1 : 0.5 + heat * 0.4)
           write(ch, font, x, y - fall * 0.12, -fall * 1.3, color, alpha)
           write(ch, font, x, y - fall * 0.12, -fall * 1.3, WHITE, alpha * heat * 0.92)
           if (!isSoft) glow(ch, font, color, light * heat * 0.95)
@@ -399,7 +415,7 @@ export class CinematicPainter {
     ctx.globalAlpha = 1
 
     if (isSoft || !caret || (isFile && beat.kind === "outro")) return
-    to.bloom.globalAlpha = 1
+    to.bloom.globalAlpha = Math.min(1, camera.light)
     // steady while typing, blinking while it waits
     if (caret.since > 0.5 && Math.floor(caret.since * 1.9) % 2 === 0) return
     const box: Box = [caret.x + 0.06, caret.y - 0.56, caret.x + 0.2, caret.y + 0.56]
@@ -435,7 +451,36 @@ export class CinematicPainter {
       ctx.fill()
     }
     ctx.globalAlpha = 1
+    this.paintArt(frame, ctx, bloom)
     this.paintLines(frame, scene.terminal, scene.terminalTop, { sharp: ctx, bloom })
+  }
+
+  /** The cover, printed square by square from the top; each lights up as it appears. */
+  private paintArt(
+    { scene: { art }, mosaic, time, pixelRatio, page }: Frame,
+    ctx: CanvasRenderingContext2D,
+    bloom: CanvasRenderingContext2D
+  ) {
+    if (!art || !mosaic || time < art.from) return
+    const side = art.size / MOSAIC_SIDE
+    // a little space between them, which also hides that they do not meet exactly
+    const shown = side * 0.9
+    const wait = (art.to - art.from) / (MOSAIC_SIDE + 3)
+    mosaic.forEach((color, index) => {
+      const [column, row] = [index % MOSAIC_SIDE, Math.floor(index / MOSAIC_SIDE)]
+      const age = time - art.from - (row + noise(index) * 3) * wait
+      if (age < 0 || !page.at(art.left + (column + 0.5) * side, art.top + (row + 0.5) * side, 0, this.spot)) return
+      const heat = Math.exp(-age / 0.16)
+      const fill = css(blend(color, WHITE, heat * 0.75))
+      this.place(ctx, pixelRatio, 1)
+      ctx.fillStyle = fill
+      ctx.fillRect(-shown / 2, -shown / 2, shown, shown)
+      this.place(bloom, pixelRatio * BLOOM_SCALE, 1)
+      bloom.globalAlpha = 0.16 + heat * 0.5
+      bloom.fillStyle = fill
+      bloom.fillRect(-side / 2, -side / 2, side, side)
+    })
+    bloom.globalAlpha = 1
   }
 
   /** Specks in the light, closer and further than the page. */

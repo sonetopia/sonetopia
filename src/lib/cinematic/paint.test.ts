@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CinematicPainter } from "@/lib/cinematic/paint"
 import { buildScene, columnsFor } from "@/lib/cinematic/scene"
@@ -48,9 +49,9 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const paintAt = (painter: CinematicPainter, time: number) => {
+const paintAt = (painter: CinematicPainter, time: number, film = scene) => {
   const ctx = document.createElement("canvas").getContext("2d")!
-  painter.paint(ctx, { scene, time, ...view, pixelRatio: 2, lamp: [255, 170, 90] })
+  painter.paint(ctx, { scene: film, time, ...view, pixelRatio: 2, lamp: [255, 170, 90] })
 }
 
 describe("CinematicPainter", () => {
@@ -67,6 +68,16 @@ describe("CinematicPainter", () => {
     for (let time = 0; time < 190; time += 0.5) paintAt(painter, time)
     // one by one, these would be hundreds
     expect(copies).toBeLessThan(30)
+  })
+
+  it("has every digit ready that a pause counts down with", () => {
+    const pause = [{ time: 5, text: "senja" }, { time: 8, text: "" }, { time: 30, text: "pulang" }]
+    const film = buildScene(pause, { title: "Senja", artist: "Malam", duration: 60 }, columnsFor(view.width, view.height))
+    const painter = new CinematicPainter()
+    paintAt(painter, 9, film)
+    copies = 0
+    for (let time = 9.5; time < 29; time += 1) paintAt(painter, time, film)
+    expect(copies).toBe(0)
   })
 
   it("gives its memory back, and can start again", () => {

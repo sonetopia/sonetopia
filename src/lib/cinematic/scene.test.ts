@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
   CHAR_WIDTH,
+  ENDING_SECONDS,
   ROW_HEIGHT,
   buildScene,
   cameraAt,
   columnsFor,
+  glyphsAt,
   projection,
   type Scene,
 } from "@/lib/cinematic/scene"
@@ -111,6 +113,90 @@ describe("buildScene", () => {
   })
 })
 
+describe("the ending of a song that is played", () => {
+  /** The words stop at 23 s, and the music `rest` seconds later. */
+  const endingWith = (rest: number) =>
+    buildScene(
+      [
+        { time: 10, text: "Lampu kota mulai bernyanyi" },
+        { time: 20, text: "Senja turun pelan di ujung jalan" },
+        { time: 23, text: "" },
+      ],
+      { ...meta, duration: 23 + rest },
+      40
+    )
+
+  it("hurries when there is little music left, but is always whole", () => {
+    // from 5 s on the pause is written down first, which takes a little of it
+    for (const rest of [1.5, 2, 3, 4, 5.5, 8]) {
+      const scene = endingWith(rest)
+      const outro = scene.beats[scene.beats.length - 1]
+      expect(outro.kind).toBe("outro")
+      // not before the last words are over, and never slower than it has to be
+      expect(outro.at - outro.lead).toBeGreaterThanOrEqual(23 - 1e-9)
+      expect(outro.tail).toBeCloseTo(1.1 * Math.min(1, rest / ENDING_SECONDS))
+      const done = scene.terminal[scene.terminal.length - 1].glyphs[0]
+      expect(done.ch).toBe("✓")
+      expect(23 + rest - done.at).toBeGreaterThan(rest * 0.25)
+      expect(scene.end).toBe(23 + rest)
+    }
+  })
+
+  it("is left out when it would only be a flash: the camera stays at the last words", () => {
+    for (const rest of [0, 0.5, 1.4]) {
+      const scene = endingWith(rest)
+      expect(scene.terminal).toEqual([])
+      expect(scene.beats[scene.beats.length - 1].kind).toBe("line")
+      const camera = cameraAt(scene, view, 23 + rest)
+      expect(scene.beats[camera.beat].at).toBe(20)
+    }
+  })
+})
+
+describe("the ending of a clip", () => {
+  const terminalOf = (scene: Scene) =>
+    scene.terminal.map((line) => line.glyphs.map((glyph) => glyph.ch).join("")).join("\n")
+
+  it("is there wherever the clip stops, and takes the time it needs", () => {
+    for (const [last, end] of [[0, 10], [1, 11], [2, 14], [4, 32], [5, 60]]) {
+      const scene = buildScene(lyrics, meta, 40, { last, end })
+      const outro = scene.beats[scene.beats.length - 1]
+      expect(outro.kind).toBe("outro")
+      expect(scene.end).toBeGreaterThanOrEqual(end)
+      expect(scene.end - outro.at).toBeGreaterThan(ENDING_SECONDS - 0.4)
+      expect(scene.end - end).toBeLessThanOrEqual(ENDING_SECONDS)
+      const done = scene.terminal[scene.terminal.length - 1].glyphs[0]
+      expect(scene.end - done.at).toBeGreaterThan(1.2)
+    }
+  })
+
+  it("lets a long last note finish before the music starts to fade", () => {
+    const held = [{ time: 20, text: "Pulang" }, { time: 23.5, text: "Sebelum malam" }]
+    expect(buildScene(held, meta, 40, { last: 0, end: 24 }).end).toBeCloseTo(23.5 + ENDING_SECONDS)
+  })
+
+  it("goes on after the music when the song stops with its last words", () => {
+    const abrupt = [{ time: 50, text: "Pulang sebelum malam" }, { time: 53, text: "" }]
+    const scene = buildScene(abrupt, { ...meta, duration: 53 }, 40, { last: 1, end: 53 })
+    expect(scene.end).toBeCloseTo(53 + ENDING_SECONDS)
+  })
+
+  it("does not show what is sung after it, and still sums up the whole song", () => {
+    const scene = buildScene(lyrics, meta, 40, { last: 1, end: 11 })
+    expect(textOf(scene)).toMatch(/lampu/i)
+    expect(textOf(scene)).not.toMatch(/kau/i)
+    expect(terminalOf(scene)).toContain("5 lines in 1m 00s")
+  })
+
+  it("films the lines before it as when the song is played", () => {
+    const whole = buildScene(lyrics, meta, 40)
+    const clip = buildScene(lyrics, meta, 40, { last: 2, end: 14 })
+    for (const time of [1, 6.2, 8, 10.2]) {
+      expect(cameraAt(clip, view, time)).toEqual(cameraAt(whole, view, time))
+    }
+  })
+})
+
 describe("cameraAt", () => {
   it("never jumps, not even between lines that follow at once", () => {
     const scene = buildScene(lyrics, meta, columnsFor(view.width, view.height))
@@ -184,6 +270,45 @@ describe("cameraAt", () => {
     }
   })
 
+  it("keeps a word in a phone's picture until the next one is there, however close it gets", () => {
+    const words = [
+      "I will stay",
+      "Senja turun pelan di ujung jalan",
+      "Kau dan aku menunggu hujan",
+      "Every little thing that you said to me",
+      "Never let me go",
+      "Biar waktu berhenti di sini",
+    ]
+    for (const gap of [2, 4, 7]) {
+      const song = words.map((text, index) => ({ time: 5 + index * gap, text }))
+      for (const size of [view, { width: 390, height: 700 }, { width: 320, height: 460 }]) {
+        const scene = buildScene(song, meta, columnsFor(size.width, size.height))
+        const out = new Float64Array(6)
+        for (const beat of scene.beats.filter((item) => item.kind === "line")) {
+          beat.stops.forEach((_, index) => {
+            const next = beat.stops[index + 1]?.at ?? beat.typedTo + 0.1
+            const camera = cameraAt(scene, size, next)
+            if (camera.arrival < 1) return
+            const start = beat.stops[index - 1]?.x ?? beat.left
+            projection(camera, size).at(start + CHAR_WIDTH / 2, (beat.top + beat.bottom) / 2, 0, out)
+            expect(out[4]).toBeGreaterThan(-size.width * 0.03)
+          })
+        }
+      }
+    }
+  })
+
+  it("films a short line on a phone from closer by than a long one", () => {
+    const song = ["I will stay", "Every little thing that you said to me"].map((text, index) => ({
+      time: 5 + index * 4,
+      text,
+    }))
+    const scene = buildScene(song, meta, columnsFor(view.width, view.height))
+    const [short, long] = scene.beats.filter((beat) => beat.kind === "line")
+    const scaleAt = (beat: typeof short) => cameraAt(scene, view, beat.typedTo).scale
+    expect(scaleAt(short)).toBeGreaterThan(scaleAt(long) * 1.15)
+  })
+
   it("keeps the whole terminal in the picture on a phone", () => {
     const size = { width: 390, height: 552 }
     const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
@@ -206,8 +331,103 @@ describe("cameraAt", () => {
   })
 })
 
+describe("the cover in the terminal", () => {
+  const withCover = { ...meta, hasCover: true }
+  const outroOf = (scene: Scene) => scene.beats[scene.beats.length - 1]
+  const rowOf = (scene: Scene, text: string) =>
+    scene.terminal.findIndex((line) => line.glyphs.map((glyph) => glyph.ch).join("").includes(text))
+
+  it("is above the title on a phone, and next to it where there is room", () => {
+    const phone = buildScene(lyrics, withCover, columnsFor(390, 700))
+    const top = (row: number) => (phone.terminalTop + row) * ROW_HEIGHT
+    expect(phone.art!.top).toBeGreaterThanOrEqual(top(1))
+    expect(phone.art!.top + phone.art!.size).toBeLessThanOrEqual(top(rowOf(phone, "Senja")))
+
+    const wide = buildScene(lyrics, withCover, columnsFor(1366, 700))
+    const title = wide.terminal[rowOf(wide, "Senja")].glyphs[0]
+    expect(title.col * CHAR_WIDTH).toBeGreaterThan(wide.art!.left + wide.art!.size)
+    expect((wide.terminalTop + rowOf(wide, "✓")) * ROW_HEIGHT).toBeGreaterThanOrEqual(wide.art!.top + wide.art!.size)
+  })
+
+  it("is whole before the last row, inside the window, however little time there is", () => {
+    for (const size of [{ width: 390, height: 700 }, { width: 1366, height: 700 }]) {
+      for (const duration of [35, 36, 60, 95]) {
+        const scene = buildScene(lyrics, { ...withCover, duration }, columnsFor(size.width, size.height))
+        const { art, terminal } = scene
+        const { left, right, top, bottom, kind } = outroOf(scene)
+        expect(kind).toBe("outro")
+        expect(art!.to).toBeLessThanOrEqual(terminal[terminal.length - 1].glyphs[0].at)
+        expect(art!.to).toBeLessThan(scene.end)
+        expect(art!.left).toBeGreaterThan(left)
+        expect(art!.left + art!.size).toBeLessThan(right)
+        expect(art!.top).toBeGreaterThan(top)
+        expect(art!.top + art!.size).toBeLessThan(bottom)
+      }
+    }
+  })
+
+  it("leaves the terminal below the brand in a video, even with a long title", () => {
+    const title = "Malam Yang Tidak Pernah Selesai Kita Bicarakan"
+    const scene = buildScene(lyrics, { ...withCover, title }, columnsFor(view.width, view.height), { last: 2, end: 14 })
+    const { left, right, top, bottom } = outroOf(scene)
+    const out = new Float64Array(6)
+    const { at } = projection(cameraAt(scene, view, scene.end), view, 0.47)
+    for (const [x, y] of [[left, top], [right, top], [left, bottom], [right, bottom]]) {
+      at(x, y, 0, out)
+      expect(out[5]).toBeGreaterThan(view.height * 0.18)
+      expect(out[5]).toBeLessThan(view.height * 0.82)
+    }
+  })
+
+  it("takes no room when there is none", () => {
+    const scene = buildScene(lyrics, meta, 40)
+    expect(scene.art).toBeNull()
+    expect(scene.terminal).toHaveLength(4)
+  })
+})
+
+describe("a pause", () => {
+  // from 14 to 26, so twelve seconds
+  const scene = buildScene(lyrics, meta, 40)
+  const line = scene.lines.find((item) => item.countdown)!
+  const textAt = (time: number) => glyphsAt(line, time).map((glyph) => glyph.ch).join("")
+
+  it("counts down to the next line", () => {
+    expect(textAt(14)).toBe("await pause(12);")
+    expect(textAt(15.5)).toBe("await pause(11);")
+    expect(textAt(16.5)).toBe("await pause(10);")
+    expect(textAt(17.5)).toBe("await pause(9);")
+    expect(textAt(25.9)).toBe("await pause(1);")
+    expect(textAt(26)).toBe("await pause(0);")
+    expect(textAt(50)).toBe("await pause(0);")
+  })
+
+  it("closes the gap that a digit leaves, and lights up only the digits that change", () => {
+    const ten = glyphsAt(line, 16.5)
+    const nine = glyphsAt(line, 17.5)
+    nine.forEach((glyph, index) => {
+      if (index > 0) expect(glyph.col).toBe(nine[index - 1].col + 1)
+    })
+    const digits = (glyphs: typeof ten) => glyphs.filter((glyph) => glyph.kind === "number").map((glyph) => glyph.at)
+    expect(digits(ten)[0]).toBeLessThan(15)
+    expect(digits(ten)[1]).toBe(16)
+    expect(digits(nine)).toEqual([17])
+  })
+
+  it("dims the light until the singing is back", () => {
+    const lightAt = (time: number, calm = false) => cameraAt(scene, view, time, calm).light
+    expect(lightAt(12)).toBe(1)
+    expect(lightAt(20.9)).toBeLessThan(0.5)
+    expect(lightAt(27)).toBeGreaterThan(1)
+    expect(lightAt(31)).toBeCloseTo(1, 1)
+    // without the beating and the flare for people who want less motion
+    expect(lightAt(20.01, true)).toBeCloseTo(lightAt(20.99, true))
+    expect(lightAt(27, true)).toBe(1)
+  })
+})
+
 describe("projection", () => {
-  const camera = { x: 3, y: 4, scale: 50, yaw: 0, pitch: 0, roll: 0, lampX: 0, lampY: 0, focus: 1, beat: 0, arrival: 1 }
+  const camera = { x: 3, y: 4, scale: 50, yaw: 0, pitch: 0, roll: 0, lampX: 0, lampY: 0, light: 1, drop: 0, focus: 1, beat: 0, arrival: 1 }
   const out = new Float64Array(6)
 
   it("is a plain scale when looked at straight", () => {

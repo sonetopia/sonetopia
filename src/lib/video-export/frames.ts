@@ -1,5 +1,6 @@
 import { ANIMATED_THEMES, type AnimatedThemeId } from "@/lib/animated-lyrics"
 import { loadCinematicFonts } from "@/lib/cinematic/paint"
+import { ENDING_SECONDS, type Clip } from "@/lib/cinematic/scene"
 import { PAINTING } from "@/lib/winning-son-painting"
 import { activeLineIndex } from "@/lib/lyrics"
 import {
@@ -16,7 +17,7 @@ import {
   type FrameInput,
 } from "@/lib/video-export/frame-kit"
 import { drawChat } from "@/lib/video-export/theme-chat"
-import { drawCinematic } from "@/lib/video-export/theme-cinematic"
+import { cinematicEnd, drawCinematic } from "@/lib/video-export/theme-cinematic"
 import { drawCode } from "@/lib/video-export/theme-code"
 import { drawDistorted } from "@/lib/video-export/theme-distorted"
 import { drawKinetic } from "@/lib/video-export/theme-kinetic"
@@ -49,6 +50,29 @@ export async function loadFrameFonts(text: string) {
       `400 34px ${VT}`,
     ].map((font) => document.fonts.load(font).catch(() => [])),
   ])
+}
+
+/** With less of the song than this left, the music is allowed to end by itself. */
+const LAST_SECOND = 1
+
+/**
+ * When the video of a clip is over, in seconds into the song, and over how many seconds before that
+ * the music fades out. Cinematic code closes every video with its terminal, which can take longer
+ * than the clip; the other themes stop where the clip does.
+ */
+export function closingOf({
+  theme,
+  clip,
+  ...song
+}: Pick<FrameInput, "theme" | "lines" | "title" | "artist" | "duration"> & {
+  clip: Clip
+  cover: HTMLImageElement | null
+}) {
+  if (theme !== "cinematic") return { end: clip.end, fade: 0 }
+  return {
+    end: cinematicEnd({ ...song, clip }),
+    fade: clip.end < song.duration - LAST_SECOND ? ENDING_SECONDS : 0,
+  }
 }
 
 /** Draws on the 720×1280 grid, scaled to whatever size the canvas is. */

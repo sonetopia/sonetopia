@@ -34,6 +34,7 @@ import {
   FRAME_HEIGHT,
   FRAME_WIDTH,
   RESOLUTIONS,
+  closingOf,
   drawFrame,
   loadFrameFonts,
   releaseCinematic,
@@ -54,6 +55,7 @@ import {
   type ClipRange,
 } from "@/lib/video-export/range"
 import { pickMimeType, recordClip } from "@/lib/video-export/record"
+import { loudnessAt } from "@/lib/video-export/fade"
 import { saveExport } from "@/lib/video-export/store"
 
 const DEFAULT_CLIP_SECONDS = 30
@@ -230,6 +232,20 @@ function ExportBody({
     : sliderRange
   const ready = range !== null && longEnough(range)
   const [start, end] = range ?? [0, 0]
+  const clip = range ? { last: selection?.last ?? lines.length - 1, end } : undefined
+  // a theme can close the video with a scene of its own, after the clip
+  const closing = clip
+    ? closingOf({
+        theme,
+        lines,
+        duration,
+        title: track.title,
+        artist: track.artist,
+        clip,
+        cover: assets?.cover ?? null,
+      })
+    : { end, fade: 0 }
+  const extra = Math.round(closing.end - end)
   const playing = Math.max(0, activeLineIndex(lines, job.position))
 
   /** Tells the dialog around this whether an export is running, since closing it then loses it. */
@@ -271,6 +287,7 @@ function ExportBody({
       duration,
       title: track.title,
       artist: track.artist,
+      clip,
       dark,
       assets,
     })
@@ -320,14 +337,21 @@ function ExportBody({
       }
       const audio = previewRef.current
       audio.currentTime = start
+      audio.volume = 1
       await audio.play()
       setPreviewing(true)
-      const tick = () => {
-        if (audio.currentTime >= end || audio.ended) {
+      /** When the song was over; the video can go on after it. */
+      let silentSince: number | null = null
+      const tick = (now: number) => {
+        if (audio.ended) silentSince ??= now
+        const time = audio.currentTime + (silentSince === null ? 0 : (now - silentSince) / 1000)
+        if (time >= closing.end) {
           stopPreview()
           return
         }
-        frameRef.current(audio.currentTime)
+        // iPhones ignore this: there only the video itself fades out
+        audio.volume = loudnessAt(time, closing.end, closing.fade)
+        frameRef.current(time)
         rafRef.current = requestAnimationFrame(tick)
       }
       rafRef.current = requestAnimationFrame(tick)
@@ -393,7 +417,9 @@ function ExportBody({
         bitrate: size.bitrate,
         buffer: audioRef.current,
         start,
-        end,
+        // the length the server knows can be a fraction more than what the file holds
+        end: closing.end > end ? closing.end : Math.min(end, audioRef.current.duration),
+        fade: closing.fade,
         draw: frame,
         signal: controller.signal,
         onProgress: (ratio: number) => {
@@ -436,7 +462,7 @@ function ExportBody({
         title: track.title,
         artist: track.artist,
         theme,
-        seconds: end - start,
+        seconds: closing.end - start,
         name,
         blob,
         createdAt: Date.now(),
@@ -524,7 +550,10 @@ function ExportBody({
                 {range ? (
                   <>
                     {formatDuration(start)} – {formatDuration(end)}
-                    <span className="text-muted-foreground"> · {Math.round(end - start)}s</span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {Math.round(end - start)}s{extra > 0 ? ` + ${extra}s ending` : ""}
+                    </span>
                   </>
                 ) : (
                   <span className="text-muted-foreground">No lyrics picked yet</span>

@@ -3,21 +3,25 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { AnimatedLyricsView } from "@/components/player/AnimatedLyricsView"
 import type { AnimatedThemeId } from "@/lib/animated-lyrics"
 
-vi.mock("@/components/player/PlayerProvider", () => ({
-  usePlayer: () => ({
-    current: { id: "1", title: "Senja", artist: "Malam", duration: 60 },
-    isPlaying: false,
-    position: 0,
-    duration: 60,
-  }),
+const player = vi.hoisted(() => ({
+  current: { id: "1", title: "Senja", artist: "Malam", duration: 60 },
+  isPlaying: false,
+  position: 0,
+  duration: 60,
 }))
+vi.mock("@/components/player/PlayerProvider", () => ({ usePlayer: () => player }))
 vi.mock("@/components/shared", () => ({ AudioCover: () => null }))
 vi.mock("@/components/player/LyricsEditorDialog", () => ({ LyricsEditorDialog: () => null }))
 vi.mock("@/components/player/LyricsPickerDialog", () => ({ LyricsPickerDialog: () => null }))
 vi.mock("@/components/player/animated-lyrics/themes", () => ({
-  AnimatedLyricsStage: ({ theme }: { theme: AnimatedThemeId }) => {
+  AnimatedLyricsStage: ({ theme, duration }: { theme: AnimatedThemeId; duration: number }) => {
     if (theme === "cinematic") throw new Error("This browser cannot draw")
-    return <p>{theme} works</p>
+    return (
+      <>
+        <p>{theme} works</p>
+        <p>lasts {duration}</p>
+      </>
+    )
   },
 }))
 
@@ -35,6 +39,7 @@ const view = (theme: AnimatedThemeId) => (
 )
 
 afterEach(() => {
+  player.duration = 60
   cleanup()
   vi.restoreAllMocks()
 })
@@ -48,5 +53,16 @@ describe("AnimatedLyricsView", () => {
 
     rerender(view("code"))
     expect(screen.getByText("code works")).toBeTruthy()
+  })
+
+  it("tells the theme how long the player says the song is", () => {
+    player.duration = 59.4
+    const { rerender } = render(view("code"))
+    expect(screen.getByText("lasts 59.4")).toBeTruthy()
+
+    // nothing has been loaded yet: what the library says is better than nothing
+    player.duration = 0
+    rerender(view("code"))
+    expect(screen.getByText("lasts 60")).toBeTruthy()
   })
 })

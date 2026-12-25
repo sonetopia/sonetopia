@@ -804,6 +804,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     ]
   )
 
+  const learnDuration = (total: number) => {
+    if (!Number.isFinite(total)) return
+    setDuration(total)
+    if (current && Math.abs(total - current.duration) > 1) setTrackDuration(current.id, total)
+  }
+
   return (
     <PlayerContext.Provider value={value}>
       {children}
@@ -817,13 +823,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (current) lastTimeRef.current = { trackId: current.id, time: audio.currentTime }
           tickSleepTimer(audio)
         }}
-        onLoadedMetadata={(event) => {
+        onLoadedMetadata={(event) => learnDuration(event.currentTarget.duration)}
+        // The length of some files is a guess at first. Chrome corrects it while they play, in
+        // hundreds of tiny steps, so only what adds up to a second counts.
+        onDurationChange={(event) => {
           const total = event.currentTarget.duration
-          if (!Number.isFinite(total)) return
-          setDuration(total)
-          if (current && Math.abs(total - current.duration) > 1) {
-            setTrackDuration(current.id, total)
-          }
+          if (Math.abs(total - duration) > 1) learnDuration(total)
         }}
         onPlay={() => {
           switchingSourceRef.current = false
