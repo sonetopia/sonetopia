@@ -13,7 +13,7 @@ This is the frontend. The backend lives in [`sonetopia-api`](../sonetopia-api).
 - **Playlists, queue and player:** your own playlist covers (or a collage of the tracks' covers), shuffle, repeat, drag to reorder, a sleep timer, and a full-screen player (double-tap left or right of the cover to seek 10 seconds)
 - **Lyrics:** found automatically on [LRCLIB](https://lrclib.net) by title, artist and duration, or chosen by hand. You can also write or correct them in the app, marking the time of each line while the song plays, or upload your own `.lrc` (synced) or `.txt` file. Your own lyrics win over LRCLIB
 - **Animated lyrics:** several themes (including a code editor, the same code filmed by a moving camera, a chat, and a film that goes from app to app and is another one every time), with a stage view for full screen
-- **Sharing:** pick up to five lyric lines and share them as an image with the cover and title, or export a vertical video of any animated theme
+- **Sharing:** pick up to five lyric lines and share them as an image with the cover and title, or export a vertical video of any animated theme. Who can export videos is set by `VITE_VIDEO_EXPORT`
 - **Accounts:** email and password, Google and GitHub sign-in, email verification, and password reset
 - **Seats and storage:** accounts are limited by the server (a waiting list when it is full) and each account has a storage quota. When either runs out the app explains it kindly and links to ways to support the project (`src/lib/support.ts`)
 
@@ -40,6 +40,7 @@ All of them are read at build time and end up in the browser bundle, so never pu
 | `VITE_GITHUB_CLIENT_ID` | GitHub OAuth client id. Without it GitHub sign-in reports it is not configured |
 | `VITE_GITHUB_REDIRECT_URI` | Must match the callback registered at GitHub: `<origin>/auth/github/callback` |
 | `VITE_LRCLIB_CLIENT` | Sent to lrclib.net as `Lrclib-Client` so it can identify the app, for example `Sonetopia (https://your-domain.example)` |
+| `VITE_VIDEO_EXPORT` | Who can export lyrics as a video: `admin` (the default) or `everyone`. Rebuild after changing it. It only hides the feature: videos are made in the browser, so the API has no part in it |
 
 The API must also know where this app lives: `CORS_ALLOWED_ORIGINS` for browser requests and `PASSWORD_RESET_URL` (`<origin>/reset-password`) for the link in the reset email.
 

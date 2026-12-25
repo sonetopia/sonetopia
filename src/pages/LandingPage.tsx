@@ -8,6 +8,7 @@ import {
   Clapperboard,
   Headphones,
   Heart,
+  Image,
   ListMusic,
   MicVocal,
   Pause,
@@ -22,6 +23,7 @@ import { GithubMark } from "@/components/shared/GithubMark"
 import { useSupport } from "@/components/support/SupportDialog"
 import { Button } from "@/components/ui/button"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { videoExportForEveryone } from "@/lib/features"
 import { GITHUB_URL } from "@/lib/support"
 
 const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
@@ -55,11 +57,17 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
     title: "Lyrics that move with the song",
     body: "Timed lyrics come from LRCLIB, a community-run lyrics database, or from a file you upload. Follow along line by line, or pick an animated style that suits the song.",
   },
-  {
-    icon: Clapperboard,
-    title: "Turn a lyric into a video",
-    body: "Pick the lines you like and export a vertical clip, in 1080p, 720p or 480p. It is made and kept on your own device, so nothing is uploaded.",
-  },
+  videoExportForEveryone()
+    ? {
+        icon: Clapperboard,
+        title: "Turn a lyric into a video",
+        body: "Pick the lines you like and export a vertical clip, in 1080p, 720p or 480p. It is made and kept on your own device, so nothing is uploaded.",
+      }
+    : {
+        icon: Image,
+        title: "Share a lyric as an image",
+        body: "Pick the lines you like and share them as a picture with the cover and title.",
+      },
   {
     icon: ShieldCheck,
     title: "Private by design",

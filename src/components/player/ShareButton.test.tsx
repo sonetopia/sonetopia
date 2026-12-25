@@ -11,6 +11,8 @@ const player = {
   toggle: vi.fn(),
 }
 
+const auth = vi.hoisted(() => ({ user: { isAdmin: true } }))
+vi.mock("@/lib/auth", () => ({ useAuth: () => auth }))
 vi.mock("@/components/player/PlayerProvider", () => ({ usePlayer: () => player }))
 vi.mock("@/components/player/ShareLyricsDialog", () => ({
   ShareLyricsDialog: ({ job }: { job: { playing: number } | null }) =>
@@ -48,8 +50,14 @@ const item = (name: string | RegExp) => screen.findByRole("menuitem", { name })
 const isDisabled = async (name: RegExp) =>
   (await item(name)).getAttribute("aria-disabled") === "true"
 
-beforeEach(() => player.toggle.mockClear())
-afterEach(cleanup)
+beforeEach(() => {
+  player.toggle.mockClear()
+  auth.user.isAdmin = true
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllEnvs()
+})
 
 describe("ShareButton", () => {
   it.each([
@@ -96,6 +104,26 @@ describe("ShareButton", () => {
     expect(await isDisabled(VIDEO)).toBe(true)
     fireEvent.click(await item("Search lyrics"))
     expect(await screen.findByText("lyrics picker")).toBeTruthy()
+  })
+
+  it.each([
+    ["synced", synced],
+    ["plain", plain],
+  ])("offers only the image to someone who may not export, with %s lyrics", async (_, lyrics) => {
+    vi.stubEnv("VITE_VIDEO_EXPORT", "admin")
+    auth.user.isAdmin = false
+    press(ready(lyrics))
+    expect(await isDisabled(IMAGE)).toBe(false)
+    // nor anything that is only of use to a video
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1)
+    expect(screen.queryByText("A video needs synced lyrics")).toBeNull()
+  })
+
+  it("offers the video to all when the setting says so", async () => {
+    vi.stubEnv("VITE_VIDEO_EXPORT", "everyone")
+    auth.user.isAdmin = false
+    press(ready(synced))
+    expect(await isDisabled(VIDEO)).toBe(false)
   })
 
   it("can load the lyrics again after an error", async () => {

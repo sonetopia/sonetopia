@@ -21,7 +21,7 @@ import { PlaylistDetailPage } from "@/pages/PlaylistDetailPage"
 import { QueuePage } from "@/pages/QueuePage"
 import { UploadPage } from "@/pages/UploadPage"
 import { ExportsPage } from "@/pages/ExportsPage"
-import { RequireAdmin } from "@/components/auth/RequireAdmin"
+import { RequireAdmin, RequireVideoExport } from "@/components/auth/RequireAdmin"
 import { ResetPasswordPage } from "@/pages/ResetPasswordPage"
 import { VerifyEmailPage } from "@/pages/VerifyEmailPage"
 import { AuthProvider, useAuth } from "@/lib/auth"
@@ -68,7 +68,14 @@ function App() {
                       <Route path="/playlists/:id" element={<PlaylistDetailPage />} />
                       <Route path="/queue" element={<QueuePage />} />
                       <Route path="/upload" element={<UploadPage />} />
-                      <Route path="/exports" element={<ExportsPage />} />
+                      <Route
+                        path="/exports"
+                        element={
+                          <RequireVideoExport>
+                            <ExportsPage />
+                          </RequireVideoExport>
+                        }
+                      />
                       <Route
                         path="/promo-studio"
                         element={

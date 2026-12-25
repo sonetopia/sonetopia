@@ -15,6 +15,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ANIMATED_THEMES, type AnimatedThemeId } from "@/lib/animated-lyrics"
+import { useAuth } from "@/lib/auth"
+import { canExportVideo } from "@/lib/features"
 import { MAX_CARD_LINES } from "@/lib/lyric-card"
 import { activeLineIndex, type LyricsState } from "@/lib/lyrics"
 
@@ -23,12 +25,12 @@ const ExportVideoDialog = lazy(() =>
 )
 
 /** Why something in the menu cannot be picked; null when everything can. */
-function menuNote(state: LyricsState) {
+function menuNote(state: LyricsState, withVideo: boolean) {
   if (state.status === "error") return "Could not load lyrics"
   if (state.status !== "ready") return "Looking for lyrics…"
   if (!state.lyrics) return "No lyrics for this song"
   if (state.lyrics.kind === "instrumental") return "This track is instrumental"
-  if (state.lyrics.kind === "plain") return "A video needs synced lyrics"
+  if (state.lyrics.kind === "plain" && withVideo) return "A video needs synced lyrics"
   return null
 }
 
@@ -42,9 +44,9 @@ function ShareKind({ name, about }: { name: string; about: string }) {
 }
 
 /**
- * Shares the current song as a picture of its lyrics or as a video. The menu is the same
- * everywhere, so both kinds are always in sight. A song with nothing to share keeps the button,
- * and the menu says why, instead of the button coming and going between songs.
+ * Shares the current song as a picture of its lyrics or, for whoever may export, as a video. The
+ * menu is the same everywhere, so both kinds are always in sight. A song with nothing to share
+ * keeps the button, and the menu says why, instead of the button coming and going between songs.
  */
 export function ShareButton({
   lyricsState,
@@ -63,6 +65,8 @@ export function ShareButton({
   iconOnly?: boolean
 }) {
   const { current, isPlaying, position, duration, toggle } = usePlayer()
+  const { user } = useAuth()
+  const withVideo = canExportVideo(user)
   const [menuUsed, setMenuUsed] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [imageJob, setImageJob] = useState<ShareLyricsJob | null>(null)
@@ -73,7 +77,7 @@ export function ShareButton({
   const lyrics = lyricsState.status === "ready" ? lyricsState.lyrics : null
   const words = lyrics && lyrics.kind !== "instrumental" ? lyrics : null
   const lines = lyrics?.kind === "synced" ? lyrics.lines : null
-  const note = menuNote(lyricsState)
+  const note = menuNote(lyricsState, withVideo)
 
   function shareImage() {
     if (!current || !words) return
@@ -126,13 +130,15 @@ export function ShareButton({
                 about={`Up to ${MAX_CARD_LINES} lines with the cover`}
               />
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!lines} onClick={shareVideo}>
-              <Clapperboard />
-              <ShareKind
-                name="Lyrics video"
-                about={`Theme: ${ANIMATED_THEMES.find((item) => item.id === theme)?.label}`}
-              />
-            </DropdownMenuItem>
+            {withVideo ? (
+              <DropdownMenuItem disabled={!lines} onClick={shareVideo}>
+                <Clapperboard />
+                <ShareKind
+                  name="Lyrics video"
+                  about={`Theme: ${ANIMATED_THEMES.find((item) => item.id === theme)?.label}`}
+                />
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuGroup>
           {lyricsState.status === "error" ? (
             <>
@@ -156,7 +162,7 @@ export function ShareButton({
 
       <ShareLyricsDialog job={imageJob} onClose={() => setImageJob(null)} />
       {/* a big download, so it waits for the menu to be opened */}
-      {menuUsed ? (
+      {menuUsed && withVideo ? (
         <Suspense fallback={null}>
           <ExportVideoDialog job={videoJob} onClose={() => setVideoJob(null)} />
         </Suspense>

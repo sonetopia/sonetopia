@@ -9,6 +9,7 @@ import {
   ListOrdered,
   Megaphone,
   Plus,
+  type LucideIcon,
 } from "lucide-react"
 import {
   Sidebar,
@@ -29,15 +30,30 @@ import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { Separator } from "@/components/ui/separator"
 import { useLibrary } from "@/lib/library"
 import { useAuth } from "@/lib/auth"
+import { canExportVideo } from "@/lib/features"
+import type { AuthUser } from "@/lib/session"
 import { useSupport } from "@/components/support/SupportDialog"
 
-const NAV = [
+type NavItem = {
+  to: string
+  label: string
+  icon: LucideIcon
+  /** Who sees it; everyone when left out. */
+  allows?: (user: AuthUser | undefined) => boolean
+}
+
+const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/library", label: "Library", icon: Library },
   { to: "/queue", label: "Queue", icon: ListOrdered },
   { to: "/upload", label: "Add audio", icon: HardDriveUpload },
-  { to: "/exports", label: "Exports", icon: Clapperboard },
-  { to: "/promo-studio", label: "Promo studio", icon: Megaphone, adminOnly: true },
+  { to: "/exports", label: "Exports", icon: Clapperboard, allows: canExportVideo },
+  {
+    to: "/promo-studio",
+    label: "Promo studio",
+    icon: Megaphone,
+    allows: (user) => Boolean(user?.isAdmin),
+  },
 ]
 
 export function AppSidebar() {
@@ -82,7 +98,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu className="space-y-1">
-              {NAV.filter((item) => !item.adminOnly || user?.isAdmin).map((item) => (
+              {NAV.filter((item) => item.allows?.(user) ?? true).map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
                     tooltip={item.label}
