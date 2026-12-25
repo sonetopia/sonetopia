@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CinematicPainter } from "@/lib/cinematic/paint"
 import { buildScene, columnsFor } from "@/lib/cinematic/scene"

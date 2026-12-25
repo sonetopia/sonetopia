@@ -12,7 +12,18 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
+    // a fake browser takes far longer to set up than most tests to run, so only components get one;
+    // a `.test.ts` that needs it says so with `// @vitest-environment jsdom` on its first line
+    projects: [
+      {
+        extends: true,
+        test: { name: "logic", environment: "node", include: ["src/**/*.test.ts"] },
+      },
+      {
+        extends: true,
+        test: { name: "components", environment: "jsdom", include: ["src/**/*.test.tsx"] },
+      },
+    ],
   },
   server: {
     allowedHosts: true,
