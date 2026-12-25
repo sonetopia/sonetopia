@@ -11,6 +11,7 @@ import {
   canEncodeAudio,
   canEncodeVideo,
 } from "mediabunny"
+import { loudnessAt } from "@/lib/video-export/fade"
 
 const FPS = 30
 const AUDIO_BITRATE = 192_000
@@ -21,24 +22,33 @@ type RenderOptions = {
   bitrate: number
   buffer: AudioBuffer
   start: number
+  /** May be later than the end of the song: the rest is silent. */
   end: number
+  /** Seconds before `end` over which the music fades out. */
+  fade: number
   /** Draws the frame for `time` seconds into the song. */
   draw: (time: number) => void
   onProgress: (ratio: number) => void
   signal: AbortSignal
 }
 
-/** Copies `[from, to)` seconds out of a decoded song. */
-function slice(buffer: AudioBuffer, from: number, to: number) {
+/** Copies `[from, to)` seconds out of a decoded song, with silence after its end. */
+function slice(buffer: AudioBuffer, from: number, to: number, loudness: (time: number) => number) {
   const first = Math.floor(from * buffer.sampleRate)
-  const last = Math.min(buffer.length, Math.floor(to * buffer.sampleRate))
+  const last = Math.floor(to * buffer.sampleRate)
+  const fades = loudness(to) < 1
   const part = new AudioBuffer({
     length: Math.max(1, last - first),
     numberOfChannels: buffer.numberOfChannels,
     sampleRate: buffer.sampleRate,
   })
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    part.copyToChannel(buffer.getChannelData(channel).subarray(first, last), channel)
+    const samples = part.getChannelData(channel)
+    samples.set(buffer.getChannelData(channel).subarray(first, last))
+    if (!fades) continue
+    for (let index = 0; index < samples.length; index++) {
+      samples[index] *= loudness((first + index) / buffer.sampleRate)
+    }
   }
   return part
 }
@@ -57,7 +67,7 @@ export async function canRender(width: number, height: number, bitrate: number, 
   return video && audio
 }
 
-export async function renderClip({ canvas, bitrate, buffer, start, end, draw, onProgress, signal }: RenderOptions) {
+export async function renderClip({ canvas, bitrate, buffer, start, end, fade, draw, onProgress, signal }: RenderOptions) {
   const target = new BufferTarget()
   // the index goes at the front, so players and social apps know the size straight away
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target })
@@ -68,14 +78,15 @@ export async function renderClip({ canvas, bitrate, buffer, start, end, draw, on
 
   try {
     await output.start()
-    const length = Math.min(end, buffer.duration) - start
+    const length = end - start
+    const loudness = (time: number) => loudnessAt(time, end, fade)
     const frames = Math.max(1, Math.round(length * FPS))
     for (let frame = 0; frame < frames; frame++) {
       signal.throwIfAborted()
       // one second of sound ahead of each second of picture keeps the two interleaved
       if (frame % FPS === 0) {
         const from = start + frame / FPS
-        await audio.add(slice(buffer, from, Math.min(start + length, from + 1)))
+        await audio.add(slice(buffer, from, Math.min(end, from + 1), loudness))
       }
       draw(start + frame / FPS)
       await video.add(frame / FPS, 1 / FPS)

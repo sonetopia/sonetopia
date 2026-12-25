@@ -70,7 +70,12 @@ export type Scene = {
   terminal: SceneLine[]
   /** Row the terminal starts at. */
   terminalTop: number
+  /** Seconds into the song at which the film is over; for a clip that can be after its music. */
+  end: number
 }
+
+/** The part of a song a video is made of: up to and including line `last`, until `end` seconds. */
+export type Clip = { last: number; end: number }
 
 const LETTER = /[\p{L}\p{N}\p{M}]/u
 /** Drawn twice as wide as a Latin letter, and written without spaces. */
@@ -101,6 +106,14 @@ const SECONDS_PER_WORD = 0.52
 const TERMINAL_GAP_ROWS = 9
 /** Seconds of music after the last word that are too many to spend on one shot. */
 const LONG_ENDING = 16
+/** What the terminal takes at its own pace, from the moment the camera leaves for it. */
+export const ENDING_SECONDS = 4
+/** With less than this left it would only be a flash, so the camera stays at the last words. */
+const SHORTEST_ENDING = 1.5
+/** How long the camera stays at the last words at most, once they are written. */
+const LINGER_SECONDS = 1.2
+/** A clip can wait for a long last note, which would otherwise fade out with the music. */
+const CLIP_LINGER_SECONDS = 3
 
 /** Too narrow for a whole statement: it stays on one line and the camera moves along with it. */
 const isNarrow = ({ width, height }: { width: number; height: number }) => width < height
@@ -269,12 +282,26 @@ function terminalRows(
   return [command, row("fn", title, 1), ...(artist ? [row("ident", artist, 1)] : []), done]
 }
 
+/** A clip is a song that stops after its last line: what is sung next is not in the file. */
+function cutAfter(lyrics: LyricLine[], last: number): LyricLine[] {
+  const next = lyrics[last + 1]
+  return [...lyrics.slice(0, last + 1), ...(next ? [{ ...next, text: "" }] : [])]
+}
+
+/**
+ * Lays out the whole film. A clip always ends in the terminal, if need be after its music; a song
+ * that is played cannot wait for that, so there the terminal hurries, or is left out.
+ */
 export function buildScene(
-  lyrics: LyricLine[],
+  song: LyricLine[],
   meta: { title: string; artist: string; duration: number },
-  columns: number
+  columns: number,
+  clip?: Clip
 ): Scene {
-  const rows = buildCodeDocument(lyrics, meta)
+  const lyrics = clip ? cutAfter(song, clip.last) : song
+  const musicEnd = clip?.end ?? meta.duration
+  const linger = clip ? CLIP_LINGER_SECONDS : LINGER_SECONDS
+  const rows = buildCodeDocument(lyrics, { ...meta, duration: musicEnd })
   const firstTime = lyrics[0]?.time ?? 0
   const lines: SceneLine[] = []
   const beats: Beat[] = []
@@ -296,6 +323,7 @@ export function buildScene(
   }
 
   let lastTyped = 0
+  let wordsEnd = rows.some((row) => row.kind === "lyric") ? 0 : musicEnd
   rows.forEach((row) => {
     if (row.kind === "scaffold") {
       const isHeading = beats.length === 0 && row.tokens[0]?.kind === "comment"
@@ -320,7 +348,7 @@ export function buildScene(
     }
 
     const { time, text } = lyrics[row.lyricIndex]
-    const next = lyrics[row.lyricIndex + 1]?.time ?? Math.max(time + 4, meta.duration)
+    const next = lyrics[row.lyricIndex + 1]?.time ?? Math.max(time + 4, musicEnd)
     const length = Math.max(0, next - time)
     const words = text.split(/\s+/).filter(Boolean).length
     const typed = Math.min(length * 0.78, 0.3 + Math.max(1, words) * SECONDS_PER_WORD)
@@ -340,15 +368,22 @@ export function buildScene(
       ghost: ghostOf(text),
     })
     lastTyped = time + typed
+    // with no line after it, where it stops is a guess, so then the ending gets its time first
+    const least = row.lyricIndex + 1 < lyrics.length ? linger : sung ? 0.4 : 0
+    const spare = musicEnd - lastTyped - ENDING_SECONDS
+    wordsEnd = Math.min(next, lastTyped + Math.min(linger, Math.max(least, spare)))
   })
   flush(lastTyped + 0.4)
 
   // The song ends in a terminal that has run the file. When the music goes on for long after the
   // last word, the camera first steps back to look at what has been written.
-  const last = lyrics[lyrics.length - 1]
-  const music = meta.duration - lastTyped
-  const end = lastTyped + (music > LONG_ENDING ? music - 10 : Math.max(0.6, Math.min(1.8, music - 4.5)))
-  if (last && music > LONG_ENDING) {
+  const hasEnding = clip !== undefined || lyrics.length > 0
+  const canWait = clip !== undefined || musicEnd <= 0
+  const end = canWait ? Math.max(musicEnd, wordsEnd + ENDING_SECONDS) : musicEnd
+  const pace = Math.min(1, (end - wordsEnd) / ENDING_SECONDS)
+  const isLong = beats.length > 1 && end - lastTyped > LONG_ENDING
+  const outroAt = isLong ? end - 10 : wordsEnd + LEAD_SECONDS * pace
+  if (isLong) {
     const top = Math.max(0, lines.length - 9)
     beats.push({
       kind: "pause",
@@ -365,25 +400,25 @@ export function buildScene(
   }
   const terminalTop = lines.length + TERMINAL_GAP_ROWS
   const terminal: SceneLine[] = []
-  const sungLines = lyrics.filter((line) => line.text.trim()).length
-  if (last) {
-    let at = end + 0.35
+  const sungLines = song.filter((line) => line.text.trim()).length
+  if (hasEnding && pace >= SHORTEST_ENDING / ENDING_SECONDS) {
+    let at = outroAt + 0.35 * pace
     const across = Math.min(columns, Number.isFinite(columns) ? columns : NARROW_TERMINAL_COLUMNS)
     const rowsShown = terminalRows(meta, sungLines, across)
     rowsShown.forEach((row, index) => {
-      const typing = index === 0 ? 0.9 : 0.15
+      const typing = (index === 0 ? 0.9 : 0.15) * pace
       // it is not done before the song is
-      if (index === rowsShown.length - 1) at = Math.max(at, meta.duration - 2.4)
+      if (index === rowsShown.length - 1) at = Math.max(at, end - 2.4)
       terminal.push(...layOut(row, index + 1, across, at, at + typing))
-      at += typing + (index === 0 ? 0.45 : 0.18)
+      at += typing + (index === 0 ? 0.45 : 0.18) * pace
     })
     const text = boundsOf(terminal, terminalTop)
     beats.push({
       kind: "outro",
-      at: end,
+      at: outroAt,
       lead: 0,
       tail: 0,
-      typedFrom: end + 0.35,
+      typedFrom: outroAt + 0.35 * pace,
       typedTo: at,
       stops: [],
       // the window around the text
@@ -402,10 +437,11 @@ export function buildScene(
     if (!before) return
     const sinceBefore = beat.at - Math.max(0, before.at)
     const untilNext = (beats[index + 1]?.at ?? Infinity) - beat.at
-    beat.lead = Math.min(LEAD_SECONDS, Math.max(0, sinceBefore) * 0.4)
-    beat.tail = Math.min(beat.kind === "outro" ? 1.1 : TAIL_SECONDS, Math.max(0, untilNext) * 0.4)
+    const [lead, tail] = beat.kind === "outro" ? [LEAD_SECONDS * pace, 1.1 * pace] : [LEAD_SECONDS, TAIL_SECONDS]
+    beat.lead = Math.min(lead, Math.max(0, sinceBefore) * 0.4)
+    beat.tail = Math.min(tail, Math.max(0, untilNext) * 0.4)
   })
-  return { lines, beats, terminal, terminalTop }
+  return { lines, beats, terminal, terminalTop, end }
 }
 
 export type Camera = {

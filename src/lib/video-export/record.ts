@@ -1,3 +1,5 @@
+import { loudnessAt } from "@/lib/video-export/fade"
+
 const MIME_CANDIDATES = [
   // level 4.0: needed for 1080×1920
   'video/mp4;codecs="avc1.640028,mp4a.40.2"',
@@ -22,7 +24,10 @@ type RecordOptions = {
   context: AudioContext
   buffer: AudioBuffer
   start: number
+  /** May be later than the end of the song: the rest is silent. */
   end: number
+  /** Seconds before `end` over which the music fades out. */
+  fade: number
   /** Draws the frame for `time` seconds into the song. */
   draw: (time: number) => void
   onProgress: (ratio: number) => void
@@ -33,7 +38,7 @@ type RecordOptions = {
  * Records canvas + audio in real time. The audio comes from the decoded file and drives the
  * clock, so the lyrics in the video are sample-accurate. Nothing is played out loud.
  */
-export function recordClip({ canvas, bitrate, context, buffer, start, end, draw, onProgress, signal }: RecordOptions) {
+export function recordClip({ canvas, bitrate, context, buffer, start, end, fade, draw, onProgress, signal }: RecordOptions) {
   const mimeType = pickMimeType()
   if (!mimeType) return Promise.reject(new Error("This browser cannot record video"))
 
@@ -41,7 +46,8 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, draw,
     const destination = context.createMediaStreamDestination()
     const source = context.createBufferSource()
     source.buffer = buffer
-    source.connect(destination)
+    const volume = context.createGain()
+    source.connect(volume).connect(destination)
 
     draw(start)
     const stream = new MediaStream([
@@ -68,6 +74,7 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, draw,
         // already stopped
       }
       source.disconnect()
+      volume.disconnect()
     }
     const finish = (error: Error | null) => {
       failure = error
@@ -94,6 +101,10 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, draw,
     recorder.start(1000)
     const startedAt = context.currentTime
     source.start(startedAt, start, end - start)
+    if (fade > 0) {
+      const curve = Array.from({ length: 64 }, (_, step) => loudnessAt(end - fade + (fade * step) / 63, end, fade))
+      volume.gain.setValueCurveAtTime(curve, startedAt + Math.max(0, end - fade - start), fade)
+    }
     timer = window.setInterval(() => {
       const elapsed = context.currentTime - startedAt
       draw(Math.min(end, start + elapsed))

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   CHAR_WIDTH,
+  ENDING_SECONDS,
   ROW_HEIGHT,
   buildScene,
   cameraAt,
@@ -108,6 +109,89 @@ describe("buildScene", () => {
     const scene = buildScene([], meta, 40)
     expect(scene.beats.map((beat) => beat.kind)).toEqual(["intro"])
     expect(Number.isFinite(cameraAt(scene, view, 10).scale)).toBe(true)
+  })
+})
+
+describe("the ending of a song that is played", () => {
+  /** The words stop at 23 s, and the music `rest` seconds later. */
+  const endingWith = (rest: number) =>
+    buildScene(
+      [
+        { time: 10, text: "Lampu kota mulai bernyanyi" },
+        { time: 20, text: "Senja turun pelan di ujung jalan" },
+        { time: 23, text: "" },
+      ],
+      { ...meta, duration: 23 + rest },
+      40
+    )
+
+  it("hurries when there is little music left, but is always whole", () => {
+    for (const rest of [1.5, 2, 3, 4, 5, 8]) {
+      const scene = endingWith(rest)
+      const outro = scene.beats[scene.beats.length - 1]
+      expect(outro.kind).toBe("outro")
+      // not before the last words are over, and never slower than it has to be
+      expect(outro.at - outro.lead).toBeGreaterThanOrEqual(23 - 1e-9)
+      expect(outro.tail).toBeCloseTo(1.1 * Math.min(1, rest / ENDING_SECONDS))
+      const done = scene.terminal[scene.terminal.length - 1].glyphs[0]
+      expect(done.ch).toBe("✓")
+      expect(23 + rest - done.at).toBeGreaterThan(rest * 0.25)
+      expect(scene.end).toBe(23 + rest)
+    }
+  })
+
+  it("is left out when it would only be a flash: the camera stays at the last words", () => {
+    for (const rest of [0, 0.5, 1.4]) {
+      const scene = endingWith(rest)
+      expect(scene.terminal).toEqual([])
+      expect(scene.beats[scene.beats.length - 1].kind).toBe("line")
+      const camera = cameraAt(scene, view, 23 + rest)
+      expect(scene.beats[camera.beat].at).toBe(20)
+    }
+  })
+})
+
+describe("the ending of a clip", () => {
+  const terminalOf = (scene: Scene) =>
+    scene.terminal.map((line) => line.glyphs.map((glyph) => glyph.ch).join("")).join("\n")
+
+  it("is there wherever the clip stops, and takes the time it needs", () => {
+    for (const [last, end] of [[0, 10], [1, 11], [2, 14], [4, 32], [5, 60]]) {
+      const scene = buildScene(lyrics, meta, 40, { last, end })
+      const outro = scene.beats[scene.beats.length - 1]
+      expect(outro.kind).toBe("outro")
+      expect(scene.end).toBeGreaterThanOrEqual(end)
+      expect(scene.end - outro.at).toBeGreaterThan(ENDING_SECONDS - 0.4)
+      expect(scene.end - end).toBeLessThanOrEqual(ENDING_SECONDS)
+      const done = scene.terminal[scene.terminal.length - 1].glyphs[0]
+      expect(scene.end - done.at).toBeGreaterThan(1.2)
+    }
+  })
+
+  it("lets a long last note finish before the music starts to fade", () => {
+    const held = [{ time: 20, text: "Pulang" }, { time: 23.5, text: "Sebelum malam" }]
+    expect(buildScene(held, meta, 40, { last: 0, end: 24 }).end).toBeCloseTo(23.5 + ENDING_SECONDS)
+  })
+
+  it("goes on after the music when the song stops with its last words", () => {
+    const abrupt = [{ time: 50, text: "Pulang sebelum malam" }, { time: 53, text: "" }]
+    const scene = buildScene(abrupt, { ...meta, duration: 53 }, 40, { last: 1, end: 53 })
+    expect(scene.end).toBeCloseTo(53 + ENDING_SECONDS)
+  })
+
+  it("does not show what is sung after it, and still sums up the whole song", () => {
+    const scene = buildScene(lyrics, meta, 40, { last: 1, end: 11 })
+    expect(textOf(scene)).toMatch(/lampu/i)
+    expect(textOf(scene)).not.toMatch(/kau/i)
+    expect(terminalOf(scene)).toContain("5 lines in 1m 00s")
+  })
+
+  it("films the lines before it as when the song is played", () => {
+    const whole = buildScene(lyrics, meta, 40)
+    const clip = buildScene(lyrics, meta, 40, { last: 2, end: 14 })
+    for (const time of [1, 6.2, 8, 10.2]) {
+      expect(cameraAt(clip, view, time)).toEqual(cameraAt(whole, view, time))
+    }
   })
 })
 

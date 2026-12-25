@@ -19,15 +19,20 @@ const painter = new CinematicPainter()
 /** Gives the memory back that drawing took. */
 export const releaseCinematic = () => painter.release()
 
-/** The whole film is laid out once per song. */
-function sceneFor({ lines, title, artist, duration }: FrameInput) {
-  const key = `${title}\n${artist}\n${duration}`
+type Song = Pick<FrameInput, "lines" | "title" | "artist" | "duration" | "clip">
+
+/** The whole film is laid out once per clip. */
+function sceneFor({ lines, title, artist, duration, clip }: Song) {
+  const key = [title, artist, duration, clip?.last, clip?.end].join("\n")
   const known = scenes.get(lines)
   if (known?.key === key) return known.scene
-  const scene = buildScene(lines, { title, artist, duration }, columnsFor(FRAME_WIDTH, FRAME_HEIGHT))
+  const scene = buildScene(lines, { title, artist, duration }, columnsFor(FRAME_WIDTH, FRAME_HEIGHT), clip)
   scenes.set(lines, { key, scene })
   return scene
 }
+
+/** Seconds into the song at which the film of a clip is over, with the terminal it ends in. */
+export const cinematicEnd = (song: Song) => sceneFor(song).end
 
 /** Code filmed by a moving camera; the same picture as on screen, in the shape of a phone. */
 export function drawCinematic(ctx: CanvasRenderingContext2D, input: FrameInput) {
