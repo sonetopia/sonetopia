@@ -316,6 +316,67 @@ function shortFilename(title: string, room: number) {
   return `${words.join("-").slice(0, Math.max(1, room - 3))}.js`
 }
 
+const widthOf = (text: string) => Array.from(text).reduce((sum, ch) => sum + columnsOf(ch), 0)
+
+/** Columns a title and an artist get in all: two rows of the usual width, or more when it is narrow. */
+const NAME_COLUMNS = 56
+/** Where a name may be cut, from the best places to the last resort. */
+const CUTS: Record<"names" | "words" | "letters", (text: string) => string[]> = {
+  names: (text) => text.match(/.+?(?:[,;&] |$)/gu) ?? [],
+  words: (text) => text.match(/\S+ ?/gu) ?? [],
+  letters: (text) => Array.from(text),
+}
+
+/** Cuts a text where told to, and what is still too wide for a row at the next best places. */
+function piecesOf(text: string, room: number, by: keyof typeof CUTS): string[] {
+  if (by === "letters") return CUTS.letters(text)
+  return CUTS[by](text).flatMap((piece) =>
+    widthOf(piece.trimEnd()) <= room ? [piece] : piecesOf(piece, room, by === "names" ? "words" : "letters")
+  )
+}
+
+/** Fills rows with pieces; null when they do not fit in that many. */
+function fill(pieces: string[], room: number, most: number): string[] | null {
+  const rows: string[] = []
+  for (const piece of pieces) {
+    const joined = (rows[rows.length - 1] ?? "") + piece
+    if (rows.length > 0 && widthOf(joined.trimEnd()) <= room) rows[rows.length - 1] = joined
+    else rows.push(piece)
+    if (rows.length > most || widthOf(piece.trimEnd()) > room) return null
+  }
+  return rows.map((row) => row.trimEnd())
+}
+
+/**
+ * A title, or a list of artists, over a few rows of about the same length. This is a name and not
+ * code, so the rows start below each other. What does not fit ends in an ellipsis.
+ */
+function nameRows(name: string, room: number, by: "names" | "words"): string[] {
+  const text = name.trim().replace(/\s+/gu, " ")
+  const most = Math.max(2, Math.round(NAME_COLUMNS / room))
+  for (const cut of new Set([by, "words"] as const)) {
+    const pieces = piecesOf(text, room, cut)
+    let rows = fill(pieces, room, most)
+    if (!rows) continue
+    // as narrow as it gets without another row, or the last one could be a single word
+    for (let width = room - 1; width > 0; width -= 1) {
+      const narrower = fill(pieces, width, rows.length)
+      if (!narrower) break
+      rows = narrower
+    }
+    return rows
+  }
+  const pieces = piecesOf(text, room, by)
+  for (let count = pieces.length - 1; count > 0; count -= 1) {
+    const last = pieces[count - 1].trimEnd()
+    // apart from a comma, or it would look like the last name is what was cut
+    const ending = /[,;&]$/u.test(last) ? `${last} …` : `${last}…`
+    const rows = fill([...pieces.slice(0, count - 1), ending], room, most)
+    if (rows) return rows
+  }
+  return [text]
+}
+
 type Meta = {
   title: string
   artist: string
@@ -331,7 +392,7 @@ function terminalRows(
   sung: number,
   columns: number,
   indent: number
-): { command: CodeRow; about: CodeRow[]; done: CodeRow } {
+): { command: CodeRow; about: CodeRow[][]; done: CodeRow } {
   const row = (kind: CodeTokenKind, text: string, indent = 0): CodeRow => ({
     kind: "scaffold",
     lyricIndex: -1,
@@ -348,7 +409,10 @@ function terminalRows(
     kind: "comment",
     text: `${sung} ${sung === 1 ? "line" : "lines"}${duration > 0 ? ` in ${length}` : ""}`,
   })
-  return { command, about: [row("fn", title, indent), ...(artist ? [row("ident", artist, indent)] : [])], done }
+  const name = (kind: CodeTokenKind, text: string, by: "names" | "words") =>
+    nameRows(text, columns - indent * 2, by).map((part) => row(kind, part, indent))
+  const about = [name("fn", title, "words"), ...(artist ? [name("ident", artist, "names")] : [])]
+  return { command, about, done }
 }
 
 /** What the terminal prints, a row at a time from `from` on, and the cover among it. */
@@ -369,15 +433,20 @@ function terminalOf(
   const { command, about, done } = terminalRows(meta, sung, columns, isBeside ? BESIDE_INDENT : 1)
   const lines: SceneLine[] = []
   let at = from
-  const print = (row: CodeRow, typing: number, rest: number) => {
-    lines.push(...layOut(row, lines.length + 1, columns, at, at + typing * pace))
+  /** Several rows take as long together as one does. */
+  const print = (rows: CodeRow[], typing: number, rest: number) => {
+    const each = (typing * pace) / Math.max(1, rows.length)
+    rows.forEach((row, index) => {
+      const start = at + index * each
+      lines.push(...layOut(row, lines.length + 1, columns, start, start + each))
+    })
     at += (typing + rest) * pace
   }
   const skip = (rows: number) => {
     for (let row = 0; row < rows; row += 1) lines.push({ number: null, glyphs: [] })
   }
 
-  print(command, 0.9, meta.hasCover ? 0.3 : 0.45)
+  print([command], 0.9, meta.hasCover ? 0.3 : 0.45)
   const rows = isAbove ? ART_ROWS.above : ART_ROWS.beside
   const size = rows * ROW_HEIGHT - 0.5
   const art = meta.hasCover
@@ -390,13 +459,13 @@ function terminalOf(
     at += 0.15 * pace
     skip(1)
   }
-  about.forEach((row) => print(row, 0.15, 0.18))
+  about.forEach((rows) => print(rows, 0.15, 0.18))
   if (art && isBeside) {
     skip(1 + rows - lines.length)
     at = Math.max(at, art.to)
   }
   at = Math.max(at, doneAt)
-  print(done, 0.15, 0.18)
+  print([done], 0.15, 0.18)
   return { lines, art, to: at }
 }
 

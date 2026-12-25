@@ -433,6 +433,57 @@ describe("the cover in the terminal", () => {
   })
 })
 
+describe("a long title or artist in the terminal", () => {
+  /** The rows between the cover, or the command, and the last one. */
+  const namesOf = (about: Partial<typeof meta>, size: Size = view) => {
+    const { terminal } = filmFor(size, lyrics, { ...meta, hasCover: true, ...about })
+    const rows = terminal.slice(1, -1).filter((line) => line.glyphs.length > 0)
+    return {
+      rows: rows.map((line) => line.glyphs.map((glyph) => glyph.ch).join("")),
+      starts: new Set(rows.map((line) => line.glyphs[0].col)),
+    }
+  }
+
+  it("goes over two rows of about the same length, which start below each other", () => {
+    const { rows, starts } = namesOf({ title: "Merry Christmas, Please Don't Call" })
+    expect(rows).toEqual(["Merry Christmas,", "Please Don't Call", "Malam"])
+    expect(starts.size).toBe(1)
+  })
+
+  it("cuts a list of artists between two names", () => {
+    expect(namesOf({ artist: "Ariana Grande & Justin Bieber" }).rows).toEqual([
+      "Senja", "Ariana Grande &", "Justin Bieber",
+    ])
+    const artist = "88rising, Joji, Rich Brian, AUGUST 08, George Miller, Maurice Powell, Ray Jacobs"
+    expect(namesOf({ artist }).rows).toEqual(["Senja", "88rising, Joji, Rich Brian,", "AUGUST 08, George Miller, …"])
+  })
+
+  it("rather splits a name than leaves one out", () => {
+    const artist = "Alexandra Whitfield, Bernard Thornton, Clara Hughes"
+    expect(namesOf({ artist }).rows.slice(1).join(" ")).toBe(artist)
+  })
+
+  it.each([
+    ["words", "A Very Long Title That Goes On And On Until Nobody Remembers How It Started"],
+    ["one word", "Pneumonoultramicroscopicsilicovolcanoconiosis".repeat(2)],
+    ["Japanese", "夜に駆ける".repeat(9)],
+  ])("ends in an ellipsis when even that is too short: %s", (_, title) => {
+    const { rows } = namesOf({ title })
+    expect(rows).toHaveLength(3)
+    expect(rows[1].endsWith("…")).toBe(true)
+    expect(title.startsWith(rows[0])).toBe(true)
+  })
+
+  it("stays next to the cover, and shows as much in a narrow window as in a wide one", () => {
+    const title = "Merry Christmas, Please Don't Call"
+    for (const size of DESKTOPS) {
+      const { rows, starts } = namesOf({ title }, size)
+      expect(rows.slice(0, -1).join(" ")).toBe(title)
+      expect(starts.size).toBe(1)
+    }
+  })
+})
+
 describe("a pause", () => {
   // from 14 to 26, so twelve seconds
   const scene = buildScene(lyrics, meta, 40)
