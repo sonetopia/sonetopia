@@ -6,6 +6,7 @@ import {
   buildScene,
   cameraAt,
   columnsFor,
+  glyphsAt,
   projection,
   type Scene,
 } from "@/lib/cinematic/scene"
@@ -268,6 +269,45 @@ describe("cameraAt", () => {
     }
   })
 
+  it("keeps a word in a phone's picture until the next one is there, however close it gets", () => {
+    const words = [
+      "I will stay",
+      "Senja turun pelan di ujung jalan",
+      "Kau dan aku menunggu hujan",
+      "Every little thing that you said to me",
+      "Never let me go",
+      "Biar waktu berhenti di sini",
+    ]
+    for (const gap of [2, 4, 7]) {
+      const song = words.map((text, index) => ({ time: 5 + index * gap, text }))
+      for (const size of [view, { width: 390, height: 700 }, { width: 320, height: 460 }]) {
+        const scene = buildScene(song, meta, columnsFor(size.width, size.height))
+        const out = new Float64Array(6)
+        for (const beat of scene.beats.filter((item) => item.kind === "line")) {
+          beat.stops.forEach((_, index) => {
+            const next = beat.stops[index + 1]?.at ?? beat.typedTo + 0.1
+            const camera = cameraAt(scene, size, next)
+            if (camera.arrival < 1) return
+            const start = beat.stops[index - 1]?.x ?? beat.left
+            projection(camera, size).at(start + CHAR_WIDTH / 2, (beat.top + beat.bottom) / 2, 0, out)
+            expect(out[4]).toBeGreaterThan(-size.width * 0.03)
+          })
+        }
+      }
+    }
+  })
+
+  it("films a short line on a phone from closer by than a long one", () => {
+    const song = ["I will stay", "Every little thing that you said to me"].map((text, index) => ({
+      time: 5 + index * 4,
+      text,
+    }))
+    const scene = buildScene(song, meta, columnsFor(view.width, view.height))
+    const [short, long] = scene.beats.filter((beat) => beat.kind === "line")
+    const scaleAt = (beat: typeof short) => cameraAt(scene, view, beat.typedTo).scale
+    expect(scaleAt(short)).toBeGreaterThan(scaleAt(long) * 1.15)
+  })
+
   it("keeps the whole terminal in the picture on a phone", () => {
     const size = { width: 390, height: 552 }
     const scene = buildScene(lyrics, meta, columnsFor(size.width, size.height))
@@ -290,8 +330,48 @@ describe("cameraAt", () => {
   })
 })
 
+describe("a pause", () => {
+  // from 14 to 26, so twelve seconds
+  const scene = buildScene(lyrics, meta, 40)
+  const line = scene.lines.find((item) => item.countdown)!
+  const textAt = (time: number) => glyphsAt(line, time).map((glyph) => glyph.ch).join("")
+
+  it("counts down to the next line", () => {
+    expect(textAt(14)).toBe("await pause(12);")
+    expect(textAt(15.5)).toBe("await pause(11);")
+    expect(textAt(16.5)).toBe("await pause(10);")
+    expect(textAt(17.5)).toBe("await pause(9);")
+    expect(textAt(25.9)).toBe("await pause(1);")
+    expect(textAt(26)).toBe("await pause(0);")
+    expect(textAt(50)).toBe("await pause(0);")
+  })
+
+  it("closes the gap that a digit leaves, and lights up only the digits that change", () => {
+    const ten = glyphsAt(line, 16.5)
+    const nine = glyphsAt(line, 17.5)
+    nine.forEach((glyph, index) => {
+      if (index > 0) expect(glyph.col).toBe(nine[index - 1].col + 1)
+    })
+    const digits = (glyphs: typeof ten) => glyphs.filter((glyph) => glyph.kind === "number").map((glyph) => glyph.at)
+    expect(digits(ten)[0]).toBeLessThan(15)
+    expect(digits(ten)[1]).toBe(16)
+    expect(digits(nine)).toEqual([17])
+  })
+
+  it("dims the light until the singing is back", () => {
+    const lightAt = (time: number, calm = false) => cameraAt(scene, view, time, calm).light
+    expect(lightAt(12)).toBe(1)
+    expect(lightAt(20.9)).toBeLessThan(0.5)
+    expect(lightAt(27)).toBeGreaterThan(1)
+    expect(lightAt(31)).toBeCloseTo(1, 1)
+    // without the beating and the flare for people who want less motion
+    expect(lightAt(20.01, true)).toBeCloseTo(lightAt(20.99, true))
+    expect(lightAt(27, true)).toBe(1)
+  })
+})
+
 describe("projection", () => {
-  const camera = { x: 3, y: 4, scale: 50, yaw: 0, pitch: 0, roll: 0, lampX: 0, lampY: 0, focus: 1, beat: 0, arrival: 1 }
+  const camera = { x: 3, y: 4, scale: 50, yaw: 0, pitch: 0, roll: 0, lampX: 0, lampY: 0, light: 1, drop: 0, focus: 1, beat: 0, arrival: 1 }
   const out = new Float64Array(6)
 
   it("is a plain scale when looked at straight", () => {
