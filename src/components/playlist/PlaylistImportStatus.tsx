@@ -48,7 +48,7 @@ export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
             <X />
           </Button>
         </div>
-        <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto overscroll-contain pl-7 text-xs">
+        <ul className="scrollbar-none mt-2 max-h-48 space-y-1.5 overflow-y-auto overscroll-contain pl-7 text-xs">
           {item.failures.map((failure, index) => (
             <li key={index} className="flex gap-3">
               <span className="min-w-0 flex-1 truncate">

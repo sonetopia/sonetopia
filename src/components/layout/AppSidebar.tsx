@@ -9,6 +9,7 @@ import {
   ListOrdered,
   Megaphone,
   Plus,
+  TriangleAlert,
   type LucideIcon,
 } from "lucide-react"
 import {
@@ -24,11 +25,13 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
+import type { PlaylistImport } from "@/api/playlist-imports"
 import { PlaylistForm } from "@/components/playlist/PlaylistForm"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { Separator } from "@/components/ui/separator"
 import { useLibrary } from "@/lib/library"
+import { usePlaylistImports } from "@/lib/playlist-imports"
 import { useAuth } from "@/lib/auth"
 import { canExportVideo } from "@/lib/features"
 import type { AuthUser } from "@/lib/session"
@@ -56,9 +59,24 @@ const NAV: NavItem[] = [
   },
 ]
 
+/** Shows from every page that a playlist is still being imported, or that songs of it failed. */
+function ImportMark({ item }: { item: PlaylistImport | undefined }) {
+  if (!item) return null
+  if (item.finished) {
+    if (item.failures.length === 0) return null
+    return <TriangleAlert aria-label="Songs failed" className="ml-auto shrink-0 text-destructive" />
+  }
+  return (
+    <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+      {item.done + item.failures.length}/{item.total}
+    </span>
+  )
+}
+
 export function AppSidebar() {
   const { pathname } = useLocation()
   const { playlists, createPlaylist } = useLibrary()
+  const { imports } = usePlaylistImports()
   const { user } = useAuth()
   const { current } = usePlayer()
   const { openSupport } = useSupport()
@@ -150,7 +168,8 @@ export function AppSidebar() {
                         render={<NavLink to={`/playlists/${playlist.id}`} />}
                       >
                         <ListMusic />
-                        <span>{playlist.name}</span>
+                        <span className="min-w-0 truncate">{playlist.name}</span>
+                        <ImportMark item={imports.find((item) => item.playlistId === playlist.id)} />
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}

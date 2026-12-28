@@ -76,7 +76,7 @@ export function PlaylistImportDialog({
           <span className="tabular-nums">{picked.size} selected</span>
         </label>
 
-        <ul className="-my-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ul className="scrollbar-none -my-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {songs.map((song, index) => (
             <li key={`${index}-${song.url ?? song.title}`}>
               <label className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2 hover:bg-accent/50">

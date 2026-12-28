@@ -41,6 +41,8 @@ export function PlaylistImportsProvider({ children }: { children: ReactNode }) {
   const [imports, setImports] = useState<PlaylistImport[]>([])
   /** Songs per import that the library shows already. */
   const shown = useRef(new Map<string, number>())
+  /** Seen while they were running. */
+  const watched = useRef(new Set<string>())
   const announced = useRef(new Set<string>())
   const userId = user?.id
   const running = imports.find((item) => !item.finished)
@@ -57,13 +59,25 @@ export function PlaylistImportsProvider({ children }: { children: ReactNode }) {
     setImports(latest)
 
     for (const item of latest) {
-      if (!item.finished || item.failures.length > 0 || announced.current.has(item.id)) continue
-      // Nothing left to say about this one but that it is done, also when that was while the tab was closed.
-      announced.current.add(item.id)
-      notify.success("Playlist imported", undefined, {
+      if (!item.finished) {
+        watched.current.add(item.id)
+        continue
+      }
+      const failed = item.failures.length
+      const wasWatched = watched.current.delete(item.id)
+      const view = {
         children: "View",
         onClick: () => navigate(`/playlists/${encodeURIComponent(item.playlistId)}`),
-      })
+      }
+      if (failed > 0) {
+        // It stays on the page of the playlist, so there is no need to repeat this on every visit.
+        if (wasWatched) notify.info(`${failed} ${failed === 1 ? "song" : "songs"} failed`, undefined, view)
+        continue
+      }
+      if (announced.current.has(item.id)) continue
+      // Nothing left to say about this one but that it is done, also when that was while the tab was closed.
+      announced.current.add(item.id)
+      notify.success("Playlist imported", undefined, view)
       await deletePlaylistImport(item.id)
       setImports((prev) => prev.filter((other) => other.id !== item.id))
     }
@@ -93,6 +107,7 @@ export function PlaylistImportsProvider({ children }: { children: ReactNode }) {
       const started = await startPlaylistImport(input)
       await refreshPlaylist(started.playlistId)
       shown.current.set(started.id, started.done)
+      watched.current.add(started.id)
       setImports((prev) => [started, ...prev])
       return started
     },
@@ -101,6 +116,7 @@ export function PlaylistImportsProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(async (id: string) => {
     const retried = await retryPlaylistImport(id)
+    watched.current.add(id)
     setImports((prev) => prev.map((item) => (item.id === id ? retried : item)))
   }, [])
 

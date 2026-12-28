@@ -10,7 +10,7 @@ const refreshPlaylist = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 vi.mock("@/api/playlist-imports")
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "user" } }) }))
 vi.mock("@/lib/library", () => ({ useLibrary: () => ({ refreshPlaylist }) }))
-vi.mock("@/components/ui/notification-toast", () => ({ notify: { success: vi.fn() } }))
+vi.mock("@/components/ui/notification-toast", () => ({ notify: { success: vi.fn(), info: vi.fn() } }))
 
 const item = (values: Partial<PlaylistImport>): PlaylistImport => ({
   id: "import",
@@ -90,5 +90,17 @@ it("keeps a finished import whose songs failed, to try them again", async () => 
   await pass(10_000)
   expect(screen.getByText("1 of 2")).toBeTruthy()
   expect(notify.success).not.toHaveBeenCalled()
+  expect(notify.info).not.toHaveBeenCalled()
+  expect(api.deletePlaylistImport).not.toHaveBeenCalled()
+})
+
+it("tells once that songs failed when it was running before", async () => {
+  serve({ done: 0 })
+  show()
+  await pass(0)
+  serve({ done: 1, finished: true, failures: [{ title: "Song", author: null, error: "Not found on YouTube" }] })
+  await pass(20_000)
+  expect(notify.info).toHaveBeenCalledOnce()
+  expect(vi.mocked(notify.info).mock.calls[0][0]).toBe("1 song failed")
   expect(api.deletePlaylistImport).not.toHaveBeenCalled()
 })

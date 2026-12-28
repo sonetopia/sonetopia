@@ -63,7 +63,7 @@ function AddTrackPopover({
           <PopoverTitle>Add to playlist</PopoverTitle>
           <PopoverDescription>Pick tracks from your library.</PopoverDescription>
         </PopoverHeader>
-        <div className="flex max-h-64 flex-col overflow-y-auto">
+        <div className="scrollbar-none flex max-h-64 flex-col overflow-y-auto">
           {available.length === 0 ? (
             <p className="px-1.5 py-2 text-xs text-muted-foreground">
               Every track is already in this playlist.
