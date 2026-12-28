@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
-import { Download, Link2, Search, X } from "lucide-react"
+import { Download, Link2, ListMusic, LoaderCircle, Search, X } from "lucide-react"
 import { fetchAudioByUrl, type AudioSearchResult } from "@/api/audio"
 import { getStorageUsage } from "@/api/auth"
+import { previewPlaylist, type PlaylistPreview } from "@/api/playlist-imports"
+import { PlaylistImportDialog } from "@/components/playlist/PlaylistImportDialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -11,7 +13,9 @@ import { notify } from "@/components/ui/notification-toast"
 import { useAuth } from "@/lib/auth"
 import { SEARCH_DEBOUNCE_MS, isSearchable } from "@/lib/search-input"
 import { useLibrary } from "@/lib/library"
-import { storageQuotaError } from "@/lib/storage"
+import { usePlaylistImports } from "@/lib/playlist-imports"
+import { isPlaylistLink } from "@/lib/playlist-selection"
+import { storageQuotaError, type StorageUsage } from "@/lib/storage"
 import { SearchResults } from "@/components/upload/SearchResults"
 import { useAudioSearch } from "@/lib/audio-search"
 import { friendlyImportError } from "@/lib/fetch-errors"
@@ -57,8 +61,16 @@ export function OnlineImport() {
   // completes if the user navigates away.
   const [pendingUrls, setPendingUrls] = useState<ReadonlySet<string>>(new Set())
 
+  const { running, start } = usePlaylistImports()
+  const [readingPlaylist, setReadingPlaylist] = useState(false)
+  const [playlist, setPlaylist] = useState<{
+    preview: PlaylistPreview
+    usage: StorageUsage | null
+  } | null>(null)
+
   const trimmed = input.trim()
   const isLink = URL_LIKE.test(trimmed)
+  const isPlaylist = isLink && isPlaylistLink(trimmed)
 
   function setPending(url: string, pending: boolean) {
     setPendingUrls((prev) => {
@@ -144,10 +156,44 @@ export function OnlineImport() {
       .finally(() => setPending(url, false))
   }
 
+  async function openPlaylist(url: string) {
+    if (running) {
+      notify.error("Another playlist is still being imported")
+      return
+    }
+    setReadingPlaylist(true)
+    try {
+      const [preview, usage] = await Promise.all([
+        previewPlaylist(url),
+        getStorageUsage({ notifyUnauthorized: false }).catch(() => null),
+      ])
+      setPlaylist({ preview, usage })
+    } catch (cause) {
+      notify.error(cause instanceof Error ? cause.message : "Could not read that playlist")
+    } finally {
+      setReadingPlaylist(false)
+    }
+  }
+
+  async function importPlaylist(songs: PlaylistPreview["songs"]) {
+    if (!playlist) return
+    const { source, title } = playlist.preview
+    try {
+      const started = await start({ source, title, songs, withThumbnail })
+      setPlaylist(null)
+      setInput("")
+      navigate(`/playlists/${encodeURIComponent(started.playlistId)}`)
+    } catch (cause) {
+      notify.error(cause instanceof Error ? cause.message : "Could not start the import")
+    }
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!trimmed) return
-    if (isLink) {
+    if (isPlaylist) {
+      void openPlaylist(trimmed)
+    } else if (isLink) {
       startImport(trimmed, shortLink(trimmed))
       setInput("")
     } else {
@@ -161,7 +207,7 @@ export function OnlineImport() {
         <div className="flex flex-col gap-1">
           <p className="text-sm font-medium">Search or paste a link</p>
           <p className="text-xs text-muted-foreground">
-            Find a song by name, or paste a link to add its audio to your library. Powered by{" "}
+            Find a song by name, or paste a link to a song or a YouTube or Spotify playlist. Powered by{" "}
             <a
               href="https://github.com/yt-dlp/yt-dlp"
               target="_blank"
@@ -210,11 +256,26 @@ export function OnlineImport() {
             type="submit"
             disabled={
               trimmed.length === 0 ||
+              readingPlaylist ||
               (!isLink && searchState.status === "loading" && trimmed === submittedQuery)
             }
           >
-            {isLink ? <Download /> : <Search />}
-            {isLink ? "Add to library" : searchState.status === "loading" ? "Searching..." : "Search"}
+            {readingPlaylist ? (
+              <LoaderCircle className="animate-spin" />
+            ) : isPlaylist ? (
+              <ListMusic />
+            ) : isLink ? (
+              <Download />
+            ) : (
+              <Search />
+            )}
+            {isPlaylist
+              ? "Choose songs"
+              : isLink
+                ? "Add to library"
+                : searchState.status === "loading"
+                  ? "Searching..."
+                  : "Search"}
           </Button>
         </div>
 
@@ -240,6 +301,15 @@ export function OnlineImport() {
         onLoadMore={loadMore}
         onRetry={retry}
       />
+
+      {playlist ? (
+        <PlaylistImportDialog
+          preview={playlist.preview}
+          usage={playlist.usage}
+          onClose={() => setPlaylist(null)}
+          onImport={importPlaylist}
+        />
+      ) : null}
     </section>
   )
 }

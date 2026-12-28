@@ -33,8 +33,10 @@ import { TrackList } from "@/components/track/TrackList"
 import { PlaylistCover } from "@/components/playlist/PlaylistCover"
 import { PlaylistDeleteDialog } from "@/components/playlist/PlaylistDeleteDialog"
 import { PlaylistForm } from "@/components/playlist/PlaylistForm"
+import { PlaylistImportStatus } from "@/components/playlist/PlaylistImportStatus"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { formatTotalDuration, useLibrary, type Track } from "@/lib/library"
+import { usePlaylistImports } from "@/lib/playlist-imports"
 
 const randomStartIndex = (length: number) => Math.floor(Math.random() * length)
 
@@ -98,6 +100,7 @@ export function PlaylistDetailPage() {
     updatePlaylist,
   } = useLibrary()
   const { playTracks, enqueueNext, shuffle, toggleShuffle } = usePlayer()
+  const { imports } = usePlaylistImports()
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const playlist = playlists.find((item) => item.id === id)
@@ -198,6 +201,12 @@ export function PlaylistDetailPage() {
           />
         </div>
       </div>
+
+      {imports
+        .filter((item) => item.playlistId === playlist.id)
+        .map((item) => (
+          <PlaylistImportStatus key={item.id} item={item} />
+        ))}
 
       <TrackList
         tracks={playlistTracks}

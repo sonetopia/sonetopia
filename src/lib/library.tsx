@@ -220,6 +220,8 @@ type LibraryValue = {
   tracksByIds: (ids: string[]) => Track[]
   addUploads: (inputs: UploadInput[]) => Promise<number>
   addFetchedUpload: (input: UrlUploadInput) => Promise<string>
+  /** Picks up a playlist, and songs in it, that the server added by itself. */
+  refreshPlaylist: (id: string) => Promise<void>
   removeTrack: (id: string) => Promise<void>
   setTrackDuration: (id: string, duration: number) => void
   setTrackLyrics: (id: string, input: AudioLyricsInput) => Promise<void>
@@ -319,6 +321,31 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const track = trackFromDetail(audio)
     setTracks((prev) => [track, ...prev])
     return track.id
+  }, [])
+
+  const refreshPlaylist = useCallback(async (id: string) => {
+    const [audio, rows, members] = await Promise.all([
+      listAudio(),
+      listPlaylists(),
+      listPlaylistAudio(id),
+    ])
+    // Tracks that are here already keep what the app found out about them, such as a missing length.
+    setTracks((prev) => {
+      const known = new Set(prev.map((track) => track.id))
+      const added = audio.filter((item) => !known.has(item.id)).map(trackFromDetail)
+      return added.length > 0 ? [...added, ...prev] : prev
+    })
+    const row = rows.find((item) => item.id === id)
+    if (!row) return
+    const playlist = toPlaylist(
+      row,
+      members.map((member) => member.audioId)
+    )
+    setPlaylists((prev) =>
+      prev.some((item) => item.id === id)
+        ? prev.map((item) => (item.id === id ? playlist : item))
+        : [playlist, ...prev]
+    )
   }, [])
 
   const removeTrack = useCallback(async (id: string) => {
@@ -485,6 +512,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       tracksByIds,
       addUploads,
       addFetchedUpload,
+      refreshPlaylist,
       removeTrack,
       setTrackDuration,
       setTrackLyrics,
@@ -508,6 +536,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       tracksByIds,
       addUploads,
       addFetchedUpload,
+      refreshPlaylist,
       removeTrack,
       setTrackDuration,
       setTrackLyrics,

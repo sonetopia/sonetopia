@@ -26,6 +26,7 @@ import { ResetPasswordPage } from "@/pages/ResetPasswordPage"
 import { VerifyEmailPage } from "@/pages/VerifyEmailPage"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { LibraryProvider } from "@/lib/library"
+import { PlaylistImportsProvider } from "@/lib/playlist-imports"
 import { NOW_PLAYING_PATH } from "@/lib/routes"
 
 // Admin-only and heavy (canvas renderer + video encoder), so it stays out of the main bundle
@@ -49,6 +50,7 @@ function App() {
             <PlayerProvider>
               <TooltipProvider>
                 <BrowserRouter>
+                  <PlaylistImportsProvider>
                   <GlobalShortcuts />
                   <Routes>
                     <Route element={<PublicShell />}>
@@ -93,6 +95,7 @@ function App() {
 
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>
+                  </PlaylistImportsProvider>
                 </BrowserRouter>
               </TooltipProvider>
             </PlayerProvider>
