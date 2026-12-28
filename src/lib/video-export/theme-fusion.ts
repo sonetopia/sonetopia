@@ -39,6 +39,7 @@ export function drawFusion(ctx: CanvasRenderingContext2D, input: FrameInput, gri
     tint: lampOf(input.assets.cover),
     centreY: (grid.top + grid.bottom) / 2 / grid.height,
   })
+  if (!input.showLogo) return
 
   // the scenes are light as often as dark, so the brand brings its own background. What there is to
   // read is in the upper half of a tall video, and anywhere but in the corner of a wide one

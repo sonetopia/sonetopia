@@ -31,6 +31,12 @@ export type { FrameAssets, FrameInput, Ratio, ResolutionId } from "@/lib/video-e
 export const EXPORT_THEMES = ANIMATED_THEMES.map(({ id, label }) => ({ id, label }))
 export type ExportThemeId = AnimatedThemeId
 
+/**
+ * The themes with the logo laid over the picture, which can be left out. In the others the name is
+ * part of the scene itself: the painting on the wall, the title of a window.
+ */
+export const hasWatermark = (theme: ExportThemeId) => theme === "fusion" || theme === "cinematic"
+
 /** Gives the memory back that drawing took. */
 export function releaseFrames() {
   releaseCinematic()

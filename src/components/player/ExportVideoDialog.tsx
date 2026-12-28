@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import {
   ArrowRight,
   Download,
+  Heart,
   LoaderCircle,
   Pause,
   Play,
@@ -24,8 +25,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Slider } from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
 import { useRestored } from "@/hooks/use-stage"
 import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
 import { useCoverUrl } from "@/lib/covers"
@@ -33,12 +41,14 @@ import { newSeed } from "@/lib/fusion/random"
 import { seedOf } from "@/lib/fusion/roll"
 import { formatDuration, type Track } from "@/lib/library"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
+import { SUPPORT_LINKS } from "@/lib/support"
 import { loadImage } from "@/lib/video-export/frame-kit"
 import {
   GRIDS,
   RESOLUTIONS,
   closingOf,
   drawFrame,
+  hasWatermark,
   loadFrameFonts,
   releaseFrames,
   sizeOf,
@@ -152,9 +162,10 @@ function remember(patch: Partial<Omit<Saved, "trackId">>) {
   if (saved) saved = { ...saved, ...patch }
 }
 
-/** The shape and size picked last time, so they do not have to be chosen again for every video. */
+/** What was picked last time, so it does not have to be chosen again for every video. */
 let savedRatio: Ratio = "9:16"
 let savedResolution: ResolutionId = "1080p"
+let savedLogo = true
 
 const RATIO_OPTIONS: { value: Ratio; label: string }[] = [
   { value: "9:16", label: "9:16" },
@@ -259,6 +270,35 @@ function Choice<T extends string>({
   )
 }
 
+/** For a phone: there the links of the strip would crowd the line above them. */
+function SupportMenu({ wide, align }: { wide: boolean; align: "start" | "end" }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" className={cn("md:hidden", wide && "col-span-2")} />}
+      >
+        <Heart className="text-primary" />
+        {wide ? "Support Sonetopia" : "Support"}
+      </DropdownMenuTrigger>
+      {/* always as wide as the row: half of it would cut the line above in two */}
+      <DropdownMenuContent
+        side="top"
+        align={align}
+        className={cn(!wide && "w-[calc(var(--anchor-width)*2+--spacing(2))]")}
+      >
+        {SUPPORT_LINKS.map((link) => (
+          <DropdownMenuItem
+            key={link.id}
+            render={<a href={link.url} target="_blank" rel="noopener noreferrer" />}
+          >
+            {link.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 type Status =
   | { kind: "idle" }
   | { kind: "preparing" }
@@ -297,6 +337,7 @@ function ExportBody({
   const [tab, setTab] = useState<Tab>("options")
   const [resolution, setResolution] = useState<ResolutionId>(savedResolution)
   const [ratio, setRatio] = useState<Ratio>(savedRatio)
+  const [showLogo, setShowLogo] = useState(savedLogo)
   const size = sizeOf(resolution, ratio)
   const grid = GRIDS[ratio]
   const [previewing, setPreviewing] = useState(false)
@@ -371,6 +412,7 @@ function ExportBody({
       artist: track.artist,
       clip,
       seed,
+      showLogo,
       dark,
       assets,
     })
@@ -475,6 +517,12 @@ function ExportBody({
     edited()
     savedRatio = next
     setRatio(next)
+  }
+
+  function pickLogo(next: boolean) {
+    edited()
+    savedLogo = next
+    setShowLogo(next)
   }
 
   function pickResolution(next: ResolutionId) {
@@ -582,6 +630,8 @@ function ExportBody({
   const picking = hasLyrics && selection !== null
   const canShare = status.kind === "done" && Boolean(navigator.canShare?.({ files: [status.file] }))
   const progress = status.kind === "recording" ? status.progress : 0
+  /** A finished video has up to four buttons, which take two rows on a phone. */
+  const twoRows = status.kind === "done" && tab === "export"
 
   return (
     <>
@@ -633,11 +683,16 @@ function ExportBody({
           )}
         >
           <div className="shrink-0 space-y-3 md:[grid-area:clip]">
-            <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-              <span>Clip</span>
+            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span className="truncate">
                 Theme: {ANIMATED_THEMES.find((item) => item.id === theme)?.label}
               </span>
+              {hasWatermark(theme) ? (
+                <label className="flex shrink-0 cursor-pointer items-center gap-2 has-data-disabled:cursor-not-allowed">
+                  Show logo
+                  <Switch checked={showLogo} onCheckedChange={pickLogo} disabled={busy} />
+                </label>
+              ) : null}
             </div>
             {hasLyrics ? (
               <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm tabular-nums">
@@ -735,11 +790,11 @@ function ExportBody({
         </div>
       </div>
 
-      {/* Full width, under both panes: in the narrow preview column the text wrapped, and its height was never counted in the dialog. On a phone it keeps the height of the longest status (the progress), so the preview does not resize when the export starts or ends. */}
+      {/* Full width, under both panes: in the narrow preview column the text wrapped, and its height was never counted in the dialog. On a phone it keeps the height of the longest status (the progress), so the preview does not resize when the export starts or ends; a finished video needs one line, and gives the rest to the second row of buttons. */}
       <div
         className={cn(
           "shrink-0 flex-col md:flex",
-          tab === "export" ? "flex min-h-[4.75rem] md:min-h-0" : "hidden"
+          tab === "export" ? cn("flex md:min-h-0", twoRows ? "min-h-9" : "min-h-[4.75rem]") : "hidden"
         )}
       >
         {!supported ? (
@@ -778,29 +833,51 @@ function ExportBody({
             </p>
           </div>
         ) : status.kind === "done" ? (
-          <p className="shrink-0 text-sm text-muted-foreground">
-            {status.stored === false ? (
-              "This browser would not keep a copy, so download it now."
-            ) : status.stored ? (
-              <>
-                Saved in the app.{" "}
-                <Link
-                  to="/exports"
-                  onClick={onClose}
-                  className="font-medium text-primary underline-offset-4 hover:underline"
+          // On a desktop a strip against the footer. Its padding goes into the gaps around it, so the
+          // dialog is as tall as it was with only the line of text.
+          <div className="shrink-0 text-sm text-muted-foreground md:-mx-4 md:-mt-1 md:-mb-4 md:flex md:justify-between md:gap-6 md:bg-primary/10 md:px-4 md:py-2.5">
+            <p>
+              {status.stored === false ? (
+                "This browser would not keep a copy, so download it now."
+              ) : status.stored ? (
+                <>
+                  Saved in the app.{" "}
+                  <Link
+                    to="/exports"
+                    onClick={onClose}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    See all exports
+                  </Link>
+                </>
+              ) : (
+                "Saving a copy…"
+              )}
+            </p>
+            {/* links instead of the support dialog: nothing opens on top of this one */}
+            <p className="hidden items-center gap-x-3 md:flex">
+              <Heart className="-mr-1 size-3.5 shrink-0 text-primary" />
+              Support Sonetopia
+              {SUPPORT_LINKS.map((link) => (
+                <a
+                  key={link.id}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="relative font-medium text-primary underline-offset-4 after:absolute after:-inset-x-1.5 after:-inset-y-2 hover:underline"
                 >
-                  See all exports
-                </Link>
-              </>
-            ) : (
-              "Saving a copy…"
-            )}
-          </p>
+                  {link.label}
+                </a>
+              ))}
+            </p>
+          </div>
         ) : null}
       </div>
 
       {/* one row on a phone too: stacked buttons made the footer taller or shorter between steps */}
-      <DialogFooter className="shrink-0 flex-row justify-end">
+      <DialogFooter
+        className={cn("shrink-0 flex-row justify-end", twoRows && "max-md:grid max-md:grid-cols-2")}
+      >
         {busy ? (
           <Button variant="outline" onClick={() => abortRef.current?.abort()}>
             <LoaderCircle className="animate-spin" />
@@ -821,11 +898,18 @@ function ExportBody({
               {theme === "fusion" ? (
                 <Button variant="outline" disabled={!assets || !ready} onClick={shuffleScenes}>
                   <Shuffle />
-                  <span className="sr-only sm:not-sr-only">Shuffle scenes</span>
+                  <span className={cn(!twoRows && "sr-only sm:not-sr-only")}>
+                    Shuffle<span className={cn(twoRows && "max-md:hidden")}> scenes</span>
+                  </span>
                 </Button>
               ) : null}
               {status.kind === "done" ? (
                 <>
+                  {/* the others fill a row between them, or leave this one a row of its own */}
+                  <SupportMenu
+                    wide={canShare !== (theme === "fusion")}
+                    align={theme === "fusion" ? "end" : "start"}
+                  />
                   {canShare ? (
                     <Button
                       variant="outline"

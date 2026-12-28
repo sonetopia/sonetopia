@@ -46,6 +46,7 @@ export function drawCinematic(ctx: CanvasRenderingContext2D, input: FrameInput, 
     centreY: (grid.top + grid.bottom) / 2 / grid.height,
   })
 
+  if (!input.showLogo) return
   // the code fades out towards the brand instead of running behind it
   const y = grid.top + (grid.wide ? 14 : 26)
   const shade = ctx.createLinearGradient(0, y, 0, y + 110)

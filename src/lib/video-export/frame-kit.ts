@@ -64,6 +64,8 @@ export type FrameInput = {
   clip?: Clip
   /** Which of its films a theme shows that has a different one every time. */
   seed?: number
+  /** Only matters to a theme that `hasWatermark`. */
+  showLogo: boolean
   /** The app is in dark mode: themes that follow the app's light/dark colours use their dark set. */
   dark: boolean
   assets: FrameAssets
