@@ -62,7 +62,7 @@ export function AuthDialogProvider({ children }: { children: ReactNode }) {
             verifying
               ? undefined
               : mode === "sign-up"
-              ? "max-h-[calc(100svh-2rem)] overflow-y-auto p-0 sm:max-w-4xl"
+              ? "scrollbar-none max-h-[calc(100svh-2rem)] overflow-y-auto p-0 sm:max-w-4xl"
               : "sm:max-w-md"
           }
         >

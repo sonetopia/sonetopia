@@ -70,7 +70,7 @@ function DrawerContent({
           </div>
           <DrawerPrimitive.Content
             data-slot="drawer-body"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-auto px-4 pt-1 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
+            className="scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain touch-auto px-4 pt-1 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
           >
             {children}
           </DrawerPrimitive.Content>
