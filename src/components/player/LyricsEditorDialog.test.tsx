@@ -151,14 +151,34 @@ describe("LyricsEditorDialog", () => {
     await open(synced)
     fireEvent.click(row("two"))
     expect(now).toBe(5)
-    press("Move this line −0.1s")
+    press("Move this line earlier")
     expect(rowTimes()).toEqual(["0:01.00", "0:04.90"])
-    press("+0.5s")
+    press("Move all lines later")
     expect(rowTimes()).toEqual(["0:01.50", "0:05.40"])
     press("Undo")
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true })
     expect(rowTimes()).toEqual(["0:01.00", "0:05.00"])
     expect(button("Save").disabled).toBe(true)
+  })
+
+  it("moves by the amount that is filled in", async () => {
+    await open(synced)
+    fireEvent.click(row("two"))
+    const amount = screen.getByRole("textbox", { name: "Move this line by seconds" })
+    fireEvent.change(amount, { target: { value: "1,25" } })
+    press("Move this line later")
+    expect(rowTimes()).toEqual(["0:01.00", "0:06.25"])
+
+    // it stays for the next line
+    fireEvent.click(row("one"))
+    press("Move this line later")
+    expect(rowTimes()).toEqual(["0:02.25", "0:06.25"])
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Move this line by seconds" }), {
+      target: { value: "a" },
+    })
+    expect(button("Move this line later").disabled).toBe(true)
+    expect(button("Move all lines later").disabled).toBe(false)
   })
 
   it("does not save lines in the wrong order, and shows which one it is", async () => {
@@ -212,7 +232,7 @@ describe("LyricsEditorDialog", () => {
   it("keeps the work and the dialog when saving fails", async () => {
     setTrackLyricsFile.mockRejectedValue(new Error("Storage is full"))
     const { onOpenChange } = await open(synced)
-    press("+0.5s")
+    press("Move all lines later")
     press("Save")
     await waitFor(() => expect(button("Save").disabled).toBe(false))
     expect(onOpenChange).not.toHaveBeenCalled()

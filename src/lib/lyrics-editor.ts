@@ -207,6 +207,14 @@ export function preciseTime(seconds: number) {
   return `${minutes}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, "0")}`
 }
 
+/** Reads a time as people type it: `1:05.30`, `65.3` or `65,3`. Null when it is not one. */
+export function parseTime(text: string): number | null {
+  const match = /^(?:(\d{1,3}):(?=[0-5]?\d(?:\D|$)))?(\d{0,5})(?:[.,](\d{0,3}))?$/.exec(text.trim())
+  if (!match || !/\d/.test(text)) return null
+  const [, minutes = "0", seconds, decimals = ""] = match
+  return toHundredths(Number(minutes) * 60 + Number(`${seconds || 0}.${decimals || 0}`))
+}
+
 /* ---------- drafts: work that was not saved yet survives closing the editor ---------- */
 
 const DRAFTS_KEY = "sonetopia:lyrics-drafts"

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { cn } from "cn"
-import { LoaderCircle, Pause, Play, Undo2 } from "lucide-react"
+import { LoaderCircle, Minus, Pause, Play, Plus, Undo2 } from "lucide-react"
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Textarea } from "@/components/ui/textarea"
@@ -26,6 +27,7 @@ import {
   lyricsFile,
   mergeText,
   nextLine,
+  parseTime,
   preciseTime,
   sameLines,
   saveDraft,
@@ -46,8 +48,6 @@ const TABS = [
 type Tab = (typeof TABS)[number]["value"]
 
 const RATES = [1, 0.75, 0.5]
-const NUDGE_SECONDS = 0.1
-const SHIFTS = [-0.5, -0.1, 0.1, 0.5]
 /** A short jump, enough to hear the last line again. */
 const JUMP_SECONDS = 2
 const UNDO_LIMIT = 100
@@ -56,8 +56,6 @@ const UNDO_LIMIT = 100
 const START = { "data-editor-start": "", autoFocus: true }
 /** On a phone, focusing the text field right away would cover half the editor with a keyboard. */
 const hasKeyboard = () => !window.matchMedia?.("(pointer: coarse)").matches
-
-const signed = (seconds: number) => `${seconds < 0 ? "−" : "+"}${Math.abs(seconds)}s`
 
 /** Writes the lyrics of a song, or corrects their words and times, and saves them as its own file. */
 export function LyricsEditorDialog({
@@ -399,6 +397,8 @@ function TimingList({
   onWrite: () => void
 }) {
   const listRef = useRef<HTMLOListElement>(null)
+  const [lineShift, setLineShift] = useState("0.1")
+  const [allShift, setAllShift] = useState("0.5")
   const singing = useAudioValue(audio, (element) => lineAt(lines, element.currentTime))
   const playing = useAudioValue(audio, (element) => !element.paused)
 
@@ -448,22 +448,14 @@ function TimingList({
           <span className="max-[379px]:hidden">Undo</span>
         </Button>
         {timed ? (
-          <div role="group" aria-label="Move all lines" className="flex items-center gap-0.5 max-[379px]:gap-0">
-            <span className="mr-1 text-xs whitespace-nowrap text-muted-foreground max-[379px]:mr-0">
-              All lines
-            </span>
-            {SHIFTS.map((seconds) => (
-              <Button
-                key={seconds}
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="px-1.5 tabular-nums max-[379px]:px-1"
-                onClick={() => onChange(shiftTimes(lines, seconds))}
-              >
-                {signed(seconds)}
-              </Button>
-            ))}
+          <div className="flex items-center gap-2">
+            <span className="text-xs whitespace-nowrap text-muted-foreground">All lines</span>
+            <ShiftControl
+              label="Move all lines"
+              amount={allShift}
+              onAmount={setAllShift}
+              onShift={(seconds) => onChange(shiftTimes(lines, seconds))}
+            />
           </div>
         ) : null}
       </div>
@@ -505,20 +497,13 @@ function TimingList({
                 </span>
               </button>
               {picked && line.time !== null ? (
-                <div className="flex flex-wrap gap-1 pr-2 pb-2 pl-[4.75rem]">
-                  {[-NUDGE_SECONDS, NUDGE_SECONDS].map((seconds) => (
-                    <Button
-                      key={seconds}
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="tabular-nums"
-                      aria-label={`Move this line ${signed(seconds)}`}
-                      onClick={() => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
-                    >
-                      {signed(seconds)}
-                    </Button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2 pr-2 pb-2 pl-[4.75rem]">
+                  <ShiftControl
+                    label="Move this line"
+                    amount={lineShift}
+                    onAmount={setLineShift}
+                    onShift={(seconds) => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
+                  />
                   <Button
                     type="button"
                     variant="ghost"
@@ -533,6 +518,56 @@ function TimingList({
           )
         })}
       </ol>
+    </div>
+  )
+}
+
+/** Earlier or later, by the amount in between. */
+function ShiftControl({
+  label,
+  amount,
+  onAmount,
+  onShift,
+}: {
+  label: string
+  amount: string
+  onAmount: (amount: string) => void
+  onShift: (seconds: number) => void
+}) {
+  const seconds = parseTime(amount)
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        aria-label={`${label} earlier`}
+        disabled={!seconds}
+        onClick={() => seconds && onShift(-seconds)}
+      >
+        <Minus />
+      </Button>
+      <Input
+        aria-label={`${label} by seconds`}
+        inputMode="decimal"
+        autoComplete="off"
+        value={amount}
+        aria-invalid={!seconds}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => onAmount(event.target.value)}
+        className="h-6 w-11 rounded-md px-1 text-center text-xs tabular-nums md:text-xs"
+      />
+      <span className="text-xs text-muted-foreground">s</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        aria-label={`${label} later`}
+        disabled={!seconds}
+        onClick={() => seconds && onShift(seconds)}
+      >
+        <Plus />
+      </Button>
     </div>
   )
 }
@@ -641,6 +676,8 @@ function MarkButton({
         if (onMarkButton && event.key === " ") event.preventDefault()
         return
       }
+      // the field for an amount keeps every key, also the one to undo
+      if (targetOwnsKey({ key: "k" }, target)) return
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
         event.preventDefault()
         onUndo()

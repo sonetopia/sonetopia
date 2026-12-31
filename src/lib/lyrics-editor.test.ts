@@ -10,6 +10,7 @@ import {
   lyricsFile,
   mergeText,
   nextLine,
+  parseTime,
   preciseTime,
   saveDraft,
   setTime,
@@ -153,6 +154,30 @@ describe("saving", () => {
     const plain = lyricsFile([line("one"), line(""), line("two")])
     expect(plain.name).toBe("lyrics.txt")
     expect(await plain.text()).toBe("one\n\ntwo")
+  })
+})
+
+describe("parseTime", () => {
+  it.each([
+    ["1:05.30", 65.3],
+    ["65.3", 65.3],
+    [" 65,3 ", 65.3],
+    ["1:5", 65],
+    ["0:59", 59],
+    ["65", 65],
+    ["0,25", 0.25],
+    [".5", 0.5],
+    ["12:00.999", 721],
+    ["3.", 3],
+  ])("reads %s", (text, seconds) => expect(parseTime(text)).toBe(seconds))
+
+  it.each(["", " ", ".", ":", "1:", "1:60", "1:234", "1:05:30", "-1", "abc", "1.2.3", "1e3"])(
+    "refuses “%s”",
+    (text) => expect(parseTime(text)).toBeNull()
+  )
+
+  it("reads back what the editor shows", () => {
+    for (const time of [0, 0.05, 9.99, 59.99, 60, 754.2]) expect(parseTime(preciseTime(time))).toBe(time)
   })
 })
 
