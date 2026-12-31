@@ -138,6 +138,15 @@ describe("LyricsEditorDialog", () => {
     expect(player.toggle).toHaveBeenCalledOnce()
   })
 
+  it("jumps with the arrow keys while something in the dialog has the focus", async () => {
+    await open(synced)
+    setNow(10)
+    fireEvent.keyDown(button("Play"), { key: "ArrowRight" })
+    expect(now).toBe(12)
+    fireEvent.keyDown(row("two"), { key: "ArrowLeft" })
+    expect(now).toBe(10)
+  })
+
   it("corrects one line, moves all of them, and undoes both", async () => {
     await open(synced)
     fireEvent.click(row("two"))

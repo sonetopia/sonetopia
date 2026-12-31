@@ -661,11 +661,12 @@ function MarkButton({
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => handleKey.current(event)
-    document.addEventListener("keydown", listener)
-    document.addEventListener("keyup", listener)
+    // on the way down to the target: the dialog keeps arrow keys from coming back up
+    document.addEventListener("keydown", listener, true)
+    document.addEventListener("keyup", listener, true)
     return () => {
-      document.removeEventListener("keydown", listener)
-      document.removeEventListener("keyup", listener)
+      document.removeEventListener("keydown", listener, true)
+      document.removeEventListener("keyup", listener, true)
     }
   }, [])
 
