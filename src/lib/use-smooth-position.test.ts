@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react"
+import { createElement, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { StageWindowContext, type StageWindow } from "@/lib/stage-window"
 import { MAX_LEAD_SECONDS, useSmoothPosition } from "@/lib/use-smooth-position"
 
 describe("useSmoothPosition", () => {
@@ -45,6 +47,23 @@ describe("useSmoothPosition", () => {
     expect(result.current).toBeCloseTo(10.1, 2)
     frame(100)
     expect(result.current).toBeCloseTo(10.2, 2)
+  })
+
+  it("runs on the frames and the clock of the window it is in", () => {
+    const frames: FrameRequestCallback[] = []
+    // opened a moment ago, so its clock says something else than the one of the page
+    const view = {
+      performance: { now: () => 20 },
+      requestAnimationFrame: (callback: FrameRequestCallback) => frames.push(callback),
+      cancelAnimationFrame: () => {},
+    } as unknown as StageWindow
+    const { result } = renderHook(() => useSmoothPosition(10, true), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(StageWindowContext, { value: view }, children),
+    })
+    expect(callbacks).toHaveLength(0)
+    act(() => frames.shift()!(120))
+    expect(result.current).toBeCloseTo(10.1, 2)
   })
 
   it("never runs backwards when a timeupdate lands behind the estimate", () => {

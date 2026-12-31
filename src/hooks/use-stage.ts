@@ -1,17 +1,19 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react"
+import { useStageWindow } from "@/lib/stage-window"
 
 /** The size of an element, kept up to date; null until it has been measured. */
 export function useSize(ref: RefObject<HTMLElement | null>) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const view = useStageWindow()
   useEffect(() => {
     const element = ref.current
     if (!element) return
-    const observer = new ResizeObserver(() =>
+    const observer = new view.ResizeObserver(() =>
       setSize({ width: element.clientWidth, height: element.clientHeight })
     )
     observer.observe(element)
     return () => observer.disconnect()
-  }, [ref])
+  }, [ref, view])
   return size
 }
 
@@ -21,21 +23,22 @@ export function useSize(ref: RefObject<HTMLElement | null>) {
  */
 export function useRestored(ref: RefObject<HTMLCanvasElement | null>) {
   const [count, setCount] = useState(0)
+  const view = useStageWindow()
   useEffect(() => {
     const canvas = ref.current
     if (!canvas) return
     let request = 0
     const onRestored = () => {
       // the canvases that are not on the page come back right after this one
-      cancelAnimationFrame(request)
-      request = requestAnimationFrame(() => setCount((before) => before + 1))
+      view.cancelAnimationFrame(request)
+      request = view.requestAnimationFrame(() => setCount((before) => before + 1))
     }
     canvas.addEventListener("contextrestored", onRestored)
     return () => {
-      cancelAnimationFrame(request)
+      view.cancelAnimationFrame(request)
       canvas.removeEventListener("contextrestored", onRestored)
     }
-  }, [ref])
+  }, [ref, view])
   return count
 }
 

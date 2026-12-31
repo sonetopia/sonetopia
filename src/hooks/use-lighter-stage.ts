@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { FrameWatch } from "@/lib/frame-watch"
 import { hasOpenOverlay } from "@/lib/shortcuts"
+import { useStageWindow } from "@/lib/stage-window"
 
 /** Pixels per side of the lighter picture. Everything still moves; it is only less sharp. */
 export const LIGHTER_SCALE = 0.6
@@ -16,6 +17,7 @@ let hasReported = false
 export function useLighterStage(isWatching: boolean, onStillSlow: () => void) {
   const [lighter, setLighter] = useState(isLighter)
   const report = useRef(onStillSlow)
+  const view = useStageWindow()
   useEffect(() => {
     report.current = onStillSlow
   }, [onStillSlow])
@@ -37,11 +39,11 @@ export function useLighterStage(isWatching: boolean, onStillSlow: () => void) {
         }
         return
       }
-      frame = requestAnimationFrame(step)
+      frame = view.requestAnimationFrame(step)
     }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [isWatching, lighter])
+    frame = view.requestAnimationFrame(step)
+    return () => view.cancelAnimationFrame(frame)
+  }, [isWatching, lighter, view])
 
   return lighter
 }
