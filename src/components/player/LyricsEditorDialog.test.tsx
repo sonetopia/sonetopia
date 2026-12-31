@@ -181,6 +181,38 @@ describe("LyricsEditorDialog", () => {
     expect(button("Move all lines later").disabled).toBe(false)
   })
 
+  it("takes a typed time for a line, with or without one", async () => {
+    saveDraft("song", [{ text: "one", time: 1 }, { text: "two", time: null }])
+    const { onOpenChange } = await open(synced)
+    const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Time of this line" })
+    fireEvent.change(field(), { target: { value: "1:05.3" } })
+    // nothing counts before it is finished
+    expect(rowTimes()).toEqual(["0:01.00", "--:--"])
+    fireEvent.keyDown(field(), { key: "Enter" })
+    expect(rowTimes()).toEqual(["0:01.00", "1:05.30"])
+    expect(document.activeElement).toBe(row("two"))
+
+    fireEvent.change(field(), { target: { value: "7,5" } })
+    fireEvent.blur(field())
+    expect(rowTimes()).toEqual(["0:01.00", "0:07.50"])
+
+    // these keys are for the text here, not for the song or the last step
+    fireEvent.keyDown(field(), { key: "k" })
+    fireEvent.keyDown(field(), { key: "z", ctrlKey: true })
+    expect(paused).toBe(true)
+    expect(rowTimes()).toEqual(["0:01.00", "0:07.50"])
+
+    fireEvent.change(field(), { target: { value: "1:99" } })
+    expect(field().getAttribute("aria-invalid")).toBe("true")
+    fireEvent.blur(field())
+    expect(field().value).toBe("0:07.50")
+
+    fireEvent.change(field(), { target: { value: "9" } })
+    fireEvent.keyDown(field(), { key: "Escape" })
+    expect(field().value).toBe("0:07.50")
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
   it("does not save lines in the wrong order, and shows which one it is", async () => {
     await open(synced)
     fireEvent.click(row("two"))

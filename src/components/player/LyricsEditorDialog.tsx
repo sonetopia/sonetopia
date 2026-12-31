@@ -467,7 +467,7 @@ function TimingList({
         {lines.map((line, index) => {
           const picked = index === cursor
           return (
-            <li key={index} className={cn(picked && "bg-primary/10")}>
+            <li key={index} className={cn("relative", picked && "bg-primary/10")}>
               <button
                 type="button"
                 aria-pressed={picked}
@@ -481,7 +481,9 @@ function TimingList({
                 <span
                   className={cn(
                     "w-13 shrink-0 text-xs text-muted-foreground tabular-nums",
-                    early[index] && "font-medium text-destructive"
+                    early[index] && "font-medium text-destructive",
+                    // the field below takes its place
+                    picked && "invisible"
                   )}
                 >
                   {line.time === null ? "--:--" : preciseTime(line.time)}
@@ -496,6 +498,13 @@ function TimingList({
                   {line.text || (line.time === null ? "Break (optional)" : "Break")}
                 </span>
               </button>
+              {picked ? (
+                <TimeField
+                  time={line.time}
+                  early={early[index]}
+                  onChange={(time) => onChange(setTime(lines, index, time))}
+                />
+              ) : null}
               {picked && line.time !== null ? (
                 <div className="flex flex-wrap items-center gap-2 pr-2 pb-2 pl-[4.75rem]">
                   <ShiftControl
@@ -519,6 +528,55 @@ function TimingList({
         })}
       </ol>
     </div>
+  )
+}
+
+/** The time of the picked line, to type over. It counts once the field is left or Enter is pressed. */
+function TimeField({
+  time,
+  early,
+  onChange,
+}: {
+  time: number | null
+  early: boolean
+  onChange: (time: number) => void
+}) {
+  // what is typed, until it counts
+  const [text, setText] = useState<string | null>(null)
+  const typed = text === null ? null : parseTime(text)
+
+  function finish() {
+    if (typed !== null && typed !== time) onChange(typed)
+    setText(null)
+  }
+
+  return (
+    <Input
+      aria-label="Time of this line"
+      autoComplete="off"
+      placeholder="--:--"
+      value={text ?? (time === null ? "" : preciseTime(time))}
+      aria-invalid={Boolean(text?.trim()) && typed === null}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={finish}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault()
+          finish()
+          // on to the line itself, where Enter plays from the new time
+          event.currentTarget.closest("li")?.querySelector("button")?.focus()
+        } else if (event.key === "Escape" && text !== null) {
+          // only drops what was typed; the next one closes the editor
+          event.stopPropagation()
+          setText(null)
+        }
+      }}
+      className={cn(
+        "absolute top-1 left-1.5 h-7 w-16 rounded-md px-[5px] text-xs tabular-nums placeholder:text-xs md:text-xs",
+        early && "font-medium text-destructive"
+      )}
+    />
   )
 }
 
@@ -676,7 +734,7 @@ function MarkButton({
         if (onMarkButton && event.key === " ") event.preventDefault()
         return
       }
-      // the field for an amount keeps every key, also the one to undo
+      // the fields for a time and an amount keep every key, also those to undo
       if (targetOwnsKey({ key: "k" }, target)) return
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
         event.preventDefault()
