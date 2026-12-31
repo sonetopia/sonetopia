@@ -19,6 +19,7 @@ import { storageQuotaError, type StorageUsage } from "@/lib/storage"
 import { SearchResults } from "@/components/upload/SearchResults"
 import { useAudioSearch } from "@/lib/audio-search"
 import { friendlyImportError } from "@/lib/fetch-errors"
+import { saveImportTime, usualImportTime } from "@/lib/import-times"
 
 const URL_LIKE = /^https?:\/\//i
 const TOAST_LABEL_MAX = 48
@@ -100,6 +101,7 @@ export function OnlineImport() {
 
   /** Fetch and save straight to the library; details can be edited there later. */
   async function importToLibrary(url: string, fallbackTitle?: string) {
+    const startedAt = performance.now()
     const audio = await fetchAudioByUrl(url, withThumbnail)
 
     if (user) {
@@ -120,6 +122,7 @@ export function OnlineImport() {
       year: audio.year ?? undefined,
     })
     markInLibrary(url, audioId)
+    saveImportTime(performance.now() - startedAt)
     return { audioId, title }
   }
 
@@ -134,7 +137,11 @@ export function OnlineImport() {
     setPending(url, true)
     notify
       .promise(importToLibrary(url, fallbackTitle), {
-        loading: { title: "Adding to your library…", description: label },
+        loading: {
+          title: "Adding to your library…",
+          description: label,
+          usualTime: usualImportTime(),
+        },
         success: ({ audioId, title }) => ({
           title: "Added to your library",
           description: ellipsize(title),

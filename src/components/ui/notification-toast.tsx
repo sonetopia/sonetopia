@@ -48,12 +48,14 @@ export const notify = {
   promise: async <T,>(
     task: Promise<T>,
     options: {
-      loading: Omit<ToastText, "type">
+      /** With `usualTime`, in milliseconds, a bar shows about how long it still takes. */
+      loading: Omit<ToastText, "type"> & { usualTime?: number }
       success: (result: T) => ToastText
       error: (cause: unknown) => ToastText
     }
   ): Promise<T> => {
-    const id = toast.add({ ...toToast(options.loading), type: "loading" })
+    const { usualTime, ...loading } = options.loading
+    const id = toast.add({ ...toToast(loading), type: "loading", data: { usualTime } })
     try {
       const result = await task
       toast.update(id, { type: "success", ...toToast(options.success(result)) })

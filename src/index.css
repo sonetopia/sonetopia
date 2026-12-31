@@ -177,6 +177,15 @@ body {
 }
 }
 
+@keyframes toast-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(-6%);
+  }
+}
+
 @keyframes not-found-drift {
   from {
     transform: translate3d(0, 0, 0);
