@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import { KeyRound, MailCheck } from "lucide-react"
 import { forgotPassword } from "@/api/auth"
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton"
+import { SeatsTaken } from "@/components/auth/SeatsTaken"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/components/ui/notification-toast"
 import {
@@ -496,8 +497,8 @@ export function AuthForm({
       <CardFooter
         className={
           isSignUp
-            ? "mt-auto justify-between border-0 bg-transparent px-0 pt-5 pb-0 text-xs text-muted-foreground"
-            : "justify-between border-0 bg-card px-2 py-1 text-xs text-muted-foreground"
+            ? "mt-auto flex-wrap justify-between gap-x-4 gap-y-1 border-0 bg-transparent px-0 pt-5 pb-0 text-xs text-muted-foreground"
+            : "flex-wrap justify-between gap-x-4 gap-y-1 border-0 bg-card px-2 py-1 text-xs text-muted-foreground"
         }
       >
         <span>
@@ -510,6 +511,8 @@ export function AuthForm({
             {isSignUp ? "Sign in" : "Create account"}
           </button>
         </span>
+        {/* also when signing in: Google and GitHub create an account from here too */}
+        <SeatsTaken />
       </CardFooter>
       </div>
       {isSignUp ? (

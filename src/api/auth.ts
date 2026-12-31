@@ -43,6 +43,21 @@ export type GithubLoginInput = {
   code: string
 }
 
+export type Seats = {
+  /** Verified users. */
+  users: number
+  /** Null without a limit, like `free`. */
+  max: number | null
+  free: number | null
+  waiting: number
+}
+
+export async function getSeats() {
+  const seats = await requestRoot<Seats>("/auth/seats", undefined, { authenticated: false })
+  if (!seats) throw new Error("Could not read the number of seats")
+  return seats
+}
+
 export async function login(input: LoginInput) {
   const auth = await requestRoot<AuthResponse>(
     "/auth/login",
