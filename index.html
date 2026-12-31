@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Sonetopia is a private library and player for the audio you own. Upload your music, follow synced lyrics, and keep listening from any browser." />
 
+    <!-- The build gives /about/ its own copy of this file, with its own title, description and address -->
+    <link rel="canonical" href="https://sonetopia.luckyabdillah.com/" />
+
     <!-- Link previews (WhatsApp, Telegram, X, LinkedIn...) need absolute URLs -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Sonetopia" />
@@ -18,7 +21,6 @@
     <meta property="og:image:alt" content="Sonetopia: your sound, everywhere" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="author" content="Lucky Abdillah" />
-    <meta name="keywords" content="sonetopia, audio, library, music, playlists, queue" />
     
     <!-- Favicon -->
     <link rel="mask-icon" href="/favicon.svg" color="#000000" />
@@ -49,12 +51,17 @@
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "Sonetopia",
-        "url": "https://sonetopia.luckyabdillah.com/"
+        "alternateName": "Sonetopia Audio",
+        "url": "https://sonetopia.luckyabdillah.com/",
+        "sameAs": "https://github.com/sonetopia/sonetopia"
       }
     </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p>Sonetopia is a private library and player for the audio you own, with synced lyrics. Turn on JavaScript to use it.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
