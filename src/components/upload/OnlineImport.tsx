@@ -11,7 +11,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
 import { useAuth } from "@/lib/auth"
-import { SEARCH_DEBOUNCE_MS, isSearchable } from "@/lib/search-input"
+import { SONG_SEARCH_DEBOUNCE_MS, isSearchable } from "@/lib/search-input"
 import { useLibrary } from "@/lib/library"
 import { usePlaylistImports } from "@/lib/playlist-imports"
 import { isPlaylistLink } from "@/lib/playlist-selection"
@@ -89,7 +89,7 @@ export function OnlineImport() {
       return
     }
     if (URL_LIKE.test(query) || !isSearchable(query) || query === submittedQuery) return
-    const timer = window.setTimeout(() => search(query), SEARCH_DEBOUNCE_MS)
+    const timer = window.setTimeout(() => search(query), SONG_SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [input, submittedQuery, search, reset])
 

@@ -87,4 +87,4 @@ Where to change things:
 
 ## Deployment
 
-`npm run build` produces a static site in `dist/`. Serve it from any static host and make unknown paths fall back to `index.html`, because routing happens in the browser. Set the `VITE_*` variables when building, since they are baked into the bundle.
+`npm run build` produces a static site in `dist/`. Serve it from any static host and make unknown paths fall back to `index.html`, because routing happens in the browser. Folders must come before that fallback (nginx: `try_files $uri $uri/ /index.html;`): the build also writes `about/index.html`, which gives the about page its own title, description and canonical URL for search engines. Its texts are in `src/lib/page-meta.ts`. Set the `VITE_*` variables when building, since they are baked into the bundle.

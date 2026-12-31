@@ -24,6 +24,7 @@ import { useSupport } from "@/components/support/SupportDialog"
 import { Button } from "@/components/ui/button"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { videoExportForEveryone } from "@/lib/features"
+import { ABOUT_PAGE, HOME_TITLE } from "@/lib/page-meta"
 import { GITHUB_URL } from "@/lib/support"
 
 const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
@@ -111,6 +112,13 @@ export function LandingPage() {
       <ArrowRight />
     </Button>
   )
+
+  useEffect(() => {
+    document.title = ABOUT_PAGE.title
+    return () => {
+      document.title = HOME_TITLE
+    }
+  }, [])
 
   useEffect(() => {
     let isMounted = true

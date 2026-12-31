@@ -20,6 +20,8 @@ const SHOOTING_STARS = [
 export function NotFoundPage() {
   return (
     <main className="dark relative isolate grid min-h-svh place-items-center overflow-hidden bg-background px-4 py-10 text-foreground">
+      {/* the server answers 200 for every address, so this is what keeps wrong ones out of search */}
+      <meta name="robots" content="noindex" />
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         {STARFIELD.map((star, index) => (
           <span
