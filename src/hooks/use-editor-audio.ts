@@ -145,3 +145,9 @@ export function useAudioValue<T extends string | number | boolean>(
   )
   return useSyncExternalStore(subscribe, () => read(audio))
 }
+
+/** How long the song is in seconds; `fallback` until the audio knows. */
+export function useDuration(audio: HTMLAudioElement, fallback: number) {
+  const length = useAudioValue(audio, (element) => element.duration || 0)
+  return Number.isFinite(length) && length > 0 ? length : fallback
+}

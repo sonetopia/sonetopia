@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { cn } from "cn"
-import { LoaderCircle, Pause, Play, Undo2 } from "lucide-react"
+import { ArrowLeft, ArrowRight, LoaderCircle, Minus, Pause, Play, Plus, Undo2 } from "lucide-react"
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,10 +11,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { useAudioValue, useEditorAudio } from "@/hooks/use-editor-audio"
+import { useAudioValue, useDuration, useEditorAudio } from "@/hooks/use-editor-audio"
 import { formatDuration, useLibrary, type Track } from "@/lib/library"
 import { getLyrics } from "@/lib/lyrics"
 import {
@@ -26,6 +35,7 @@ import {
   lyricsFile,
   mergeText,
   nextLine,
+  parseSeconds,
   preciseTime,
   sameLines,
   saveDraft,
@@ -33,6 +43,7 @@ import {
   shiftTimes,
   startsTooEarly,
   textOf,
+  timeParts,
   type EditorLine,
   type LyricsCheck,
 } from "@/lib/lyrics-editor"
@@ -46,8 +57,6 @@ const TABS = [
 type Tab = (typeof TABS)[number]["value"]
 
 const RATES = [1, 0.75, 0.5]
-const NUDGE_SECONDS = 0.1
-const SHIFTS = [-0.5, -0.1, 0.1, 0.5]
 /** A short jump, enough to hear the last line again. */
 const JUMP_SECONDS = 2
 const UNDO_LIMIT = 100
@@ -56,8 +65,6 @@ const UNDO_LIMIT = 100
 const START = { "data-editor-start": "", autoFocus: true }
 /** On a phone, focusing the text field right away would cover half the editor with a keyboard. */
 const hasKeyboard = () => !window.matchMedia?.("(pointer: coarse)").matches
-
-const signed = (seconds: number) => `${seconds < 0 ? "−" : "+"}${Math.abs(seconds)}s`
 
 /** Writes the lyrics of a song, or corrects their words and times, and saves them as its own file. */
 export function LyricsEditorDialog({
@@ -293,6 +300,7 @@ function Editor({
         <TimingList
           step={step}
           audio={player.audio}
+          fallbackDuration={track.duration}
           canUndo={past.length > 0}
           onUndo={undo}
           onPick={(index) => {
@@ -384,6 +392,7 @@ function CheckNote({
 function TimingList({
   step: { lines, cursor },
   audio,
+  fallbackDuration,
   canUndo,
   onUndo,
   onPick,
@@ -392,6 +401,7 @@ function TimingList({
 }: {
   step: Step
   audio: HTMLAudioElement
+  fallbackDuration: number
   canUndo: boolean
   onUndo: () => void
   onPick: (index: number) => void
@@ -399,8 +409,12 @@ function TimingList({
   onWrite: () => void
 }) {
   const listRef = useRef<HTMLOListElement>(null)
+  const [lineShift, setLineShift] = useState("0.1")
+  const [allShift, setAllShift] = useState("0.5")
   const singing = useAudioValue(audio, (element) => lineAt(lines, element.currentTime))
   const playing = useAudioValue(audio, (element) => !element.paused)
+  // an hour while nobody knows how long the song is
+  const duration = useDuration(audio, fallbackDuration) || 3600
 
   // Follows the line to mark; while listening somewhere else in the song, the line being sung.
   const elsewhere = cursor === null || Math.abs(singing - cursor) > 1
@@ -448,22 +462,14 @@ function TimingList({
           <span className="max-[379px]:hidden">Undo</span>
         </Button>
         {timed ? (
-          <div role="group" aria-label="Move all lines" className="flex items-center gap-0.5 max-[379px]:gap-0">
-            <span className="mr-1 text-xs whitespace-nowrap text-muted-foreground max-[379px]:mr-0">
-              All lines
-            </span>
-            {SHIFTS.map((seconds) => (
-              <Button
-                key={seconds}
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="px-1.5 tabular-nums max-[379px]:px-1"
-                onClick={() => onChange(shiftTimes(lines, seconds))}
-              >
-                {signed(seconds)}
-              </Button>
-            ))}
+          <div className="flex items-center gap-2">
+            <span className="text-xs whitespace-nowrap text-muted-foreground">All lines</span>
+            <ShiftControl
+              label="Move all lines"
+              amount={allShift}
+              onAmount={setAllShift}
+              onShift={(seconds) => onChange(shiftTimes(lines, seconds))}
+            />
           </div>
         ) : null}
       </div>
@@ -504,35 +510,147 @@ function TimingList({
                   {line.text || (line.time === null ? "Break (optional)" : "Break")}
                 </span>
               </button>
-              {picked && line.time !== null ? (
-                <div className="flex flex-wrap gap-1 pr-2 pb-2 pl-[4.75rem]">
-                  {[-NUDGE_SECONDS, NUDGE_SECONDS].map((seconds) => (
-                    <Button
-                      key={seconds}
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="tabular-nums"
-                      aria-label={`Move this line ${signed(seconds)}`}
-                      onClick={() => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
-                    >
-                      {signed(seconds)}
-                    </Button>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => onChange(setTime(lines, index, null))}
-                  >
-                    Remove time
-                  </Button>
+              {picked ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pr-2 pb-2 pl-[4.75rem]">
+                  <TimePicker
+                    time={line.time}
+                    duration={duration}
+                    onChange={(time) => onChange(setTime(lines, index, time))}
+                  />
+                  {line.time !== null ? (
+                    <div className="flex items-center gap-2">
+                      <ShiftControl
+                        label="Move this line"
+                        amount={lineShift}
+                        onAmount={setLineShift}
+                        onShift={(seconds) => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => onChange(setTime(lines, index, null))}
+                      >
+                        Remove time
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </li>
           )
         })}
       </ol>
+    </div>
+  )
+}
+
+const twoDigits = (value: number) => String(value).padStart(2, "0")
+
+/** The time of the picked line in minutes, seconds and hundredths, never past the end of the song. */
+function TimePicker({
+  time,
+  duration,
+  onChange,
+}: {
+  time: number | null
+  duration: number
+  onChange: (time: number) => void
+}) {
+  const end = timeParts(duration)
+  const { minutes, seconds, hundredths } = timeParts(time ?? 0)
+  const inLastMinute = minutes >= end.minutes
+  const parts = [
+    { label: "Minutes", value: minutes, last: end.minutes, seconds: 60, show: String },
+    { label: "Seconds", value: seconds, last: inLastMinute ? end.seconds : 59, seconds: 1, show: twoDigits },
+    {
+      label: "Hundredths of a second",
+      value: hundredths,
+      last: inLastMinute && seconds >= end.seconds ? end.hundredths : 99,
+      seconds: 0.01,
+      show: twoDigits,
+    },
+  ]
+  return (
+    <div role="group" aria-label="Time of this line" className="flex items-center gap-0.5 text-xs">
+      {parts.map(({ label, value, last, seconds: size, show }, at) => (
+        <Fragment key={label}>
+          {at > 0 ? <span className="text-muted-foreground">{at === 1 ? ":" : "."}</span> : null}
+          <Select
+            value={time === null ? null : value}
+            onValueChange={(next: number | null) =>
+              next !== null && onChange(Math.min(duration, (time ?? 0) + (next - value) * size))
+            }
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={label}
+              className="gap-0.5 bg-background pr-1 pl-1.5 text-xs tabular-nums data-[size=sm]:h-6 data-[size=sm]:rounded-md [&_svg]:size-3"
+            >
+              <SelectValue>{(picked: number | null) => (picked === null ? "--" : show(picked))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false} className="max-h-56 min-w-16">
+              <SelectGroup>
+                {Array.from({ length: last + 1 }, (_, option) => (
+                  <SelectItem key={option} value={option} className="tabular-nums">
+                    {show(option)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Fragment>
+      ))}
+    </div>
+  )
+}
+
+/** Earlier or later, by the amount in between. */
+function ShiftControl({
+  label,
+  amount,
+  onAmount,
+  onShift,
+}: {
+  label: string
+  amount: string
+  onAmount: (amount: string) => void
+  onShift: (seconds: number) => void
+}) {
+  const seconds = parseSeconds(amount)
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        aria-label={`${label} earlier`}
+        disabled={!seconds}
+        onClick={() => seconds && onShift(-seconds)}
+      >
+        <Minus />
+      </Button>
+      <Input
+        aria-label={`${label} by seconds`}
+        inputMode="decimal"
+        autoComplete="off"
+        value={amount}
+        aria-invalid={!seconds}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => onAmount(event.target.value)}
+        className="h-6 w-11 rounded-md bg-background px-1 text-center text-xs tabular-nums md:text-xs"
+      />
+      <span className="text-xs text-muted-foreground">s</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        aria-label={`${label} later`}
+        disabled={!seconds}
+        onClick={() => seconds && onShift(seconds)}
+      >
+        <Plus />
+      </Button>
     </div>
   )
 }
@@ -553,9 +671,8 @@ function Transport({
 }) {
   const playing = useAudioValue(audio, (element) => !element.paused)
   const seconds = useAudioValue(audio, (element) => Math.floor(element.currentTime))
-  const length = useAudioValue(audio, (element) => element.duration || 0)
   const [rate, chooseRate] = useState(RATES[0])
-  const duration = Number.isFinite(length) && length > 0 ? length : fallbackDuration
+  const duration = useDuration(audio, fallbackDuration)
 
   return (
     <div className="shrink-0">
@@ -641,6 +758,8 @@ function MarkButton({
         if (onMarkButton && event.key === " ") event.preventDefault()
         return
       }
+      // the field for an amount keeps every key, also the one to undo
+      if (targetOwnsKey({ key: "k" }, target)) return
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
         event.preventDefault()
         onUndo()
@@ -653,7 +772,8 @@ function MarkButton({
       } else if (event.key.toLowerCase() === "k") {
         if (!event.repeat) toggle()
       } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        if (targetOwnsKey(event, target)) return
+        // a closed dropdown has no use for these two
+        if (targetOwnsKey(event, target) && !target?.closest("button")) return
         event.preventDefault()
         song.seek(audio.currentTime + (event.key === "ArrowLeft" ? -JUMP_SECONDS : JUMP_SECONDS))
       }
@@ -661,11 +781,12 @@ function MarkButton({
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => handleKey.current(event)
-    document.addEventListener("keydown", listener)
-    document.addEventListener("keyup", listener)
+    // on the way down to the target: the dialog keeps arrow keys from coming back up
+    document.addEventListener("keydown", listener, true)
+    document.addEventListener("keyup", listener, true)
     return () => {
-      document.removeEventListener("keydown", listener)
-      document.removeEventListener("keyup", listener)
+      document.removeEventListener("keydown", listener, true)
+      document.removeEventListener("keyup", listener, true)
     }
   }, [])
 
@@ -694,7 +815,10 @@ function MarkButton({
         )}
       </Button>
       <p className="hidden text-center text-xs text-muted-foreground pointer-fine:block">
-        Space marks the line, K plays or pauses, ← and → jump {JUMP_SECONDS} seconds.
+        Space marks the line, K plays or pauses,{" "}
+        <ArrowLeft role="img" aria-label="left arrow" className="inline size-3.5 align-[-0.2em]" /> and{" "}
+        <ArrowRight role="img" aria-label="right arrow" className="inline size-3.5 align-[-0.2em]" /> jump{" "}
+        {JUMP_SECONDS} seconds.
       </p>
     </div>
   )

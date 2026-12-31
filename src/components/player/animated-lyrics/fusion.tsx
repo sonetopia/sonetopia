@@ -7,6 +7,7 @@ import { useCoverUrl } from "@/lib/covers"
 import { buildFilm, shapeOf } from "@/lib/fusion/film"
 import { FusionPainter, loadFusionFonts } from "@/lib/fusion/paint"
 import { followPlayback, seedOf, subscribeToRoll } from "@/lib/fusion/roll"
+import { useStageWindow } from "@/lib/stage-window"
 import { loadImage } from "@/lib/video-export/frame-kit"
 
 /** Pixels painted at most, a full HD screen. More is not visibly sharper, only slower. */
@@ -17,6 +18,7 @@ export function FusionTheme({ lines, activeIndex, position, track, duration, isL
   const frameRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [painter] = useState(() => new FusionPainter())
+  const view = useStageWindow()
   const size = useSize(frameRef)
   const calm = useReducedMotion()
   const restored = useRestored(canvasRef)
@@ -64,7 +66,7 @@ export function FusionTheme({ lines, activeIndex, position, track, duration, isL
     const ctx = canvas?.getContext("2d")
     if (!canvas || !ctx || !film || !size || !isReady) return
     const { width, height } = size
-    const sharp = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height)))
+    const sharp = Math.min(2, view.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height)))
     const pixelRatio = isLighter ? sharp * LIGHTER_SCALE : sharp
     const [w, h] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)]
     if (canvas.width !== w || canvas.height !== h) {
@@ -72,7 +74,7 @@ export function FusionTheme({ lines, activeIndex, position, track, duration, isL
       canvas.height = h
     }
     painter.paint(ctx, { film, time: position, width, height, pixelRatio, cover, tint: lampOf(cover), calm, centreY: 0.48 })
-  }, [painter, film, size, position, cover, calm, isReady, isLighter, restored])
+  }, [painter, film, size, position, cover, calm, isReady, isLighter, restored, view])
 
   return (
     <div ref={frameRef} className="relative h-full w-full overflow-hidden bg-[#0b0d12]">

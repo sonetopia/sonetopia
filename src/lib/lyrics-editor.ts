@@ -207,6 +207,18 @@ export function preciseTime(seconds: number) {
   return `${minutes}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, "0")}`
 }
 
+/** The three numbers in `1:05.30`. */
+export function timeParts(time: number) {
+  const all = Math.round(time * 100)
+  return { minutes: Math.floor(all / 6000), seconds: Math.floor(all / 100) % 60, hundredths: all % 100 }
+}
+
+/** Reads a typed number of seconds, with a point or a comma. Null when it is not one. */
+export function parseSeconds(text: string): number | null {
+  const match = /^\d{0,3}([.,]\d{0,3})?$/.exec(text.trim())
+  return match && /\d/.test(text) ? toHundredths(Number(text.trim().replace(",", "."))) : null
+}
+
 /* ---------- drafts: work that was not saved yet survives closing the editor ---------- */
 
 const DRAFTS_KEY = "sonetopia:lyrics-drafts"

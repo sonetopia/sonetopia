@@ -1,5 +1,4 @@
 import {
-  Component,
   useEffect,
   useMemo,
   useRef,
@@ -15,6 +14,7 @@ import {
   Maximize2,
   Minimize2,
   Pause,
+  PictureInPicture2,
   Play,
   SkipBack,
   SkipForward,
@@ -38,97 +38,22 @@ import { AudioCover } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { LyricsEditorDialog } from "@/components/player/LyricsEditorDialog"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
-import { AnimatedLyricsStage } from "@/components/player/animated-lyrics/themes"
+import { useFloatingLyrics } from "@/components/player/FloatingLyrics"
+import { LiveStage, StageBoundary, StageMessage } from "@/components/player/LiveStage"
 import {
   ANIMATED_THEMES,
-  lineProgressAt,
   splitLyricSections,
   type AnimatedThemeId,
 } from "@/lib/animated-lyrics"
-import { formatDuration, type Track } from "@/lib/library"
-import { activeLineIndex, type LyricLine, type LyricsState } from "@/lib/lyrics"
-import { useSmoothPosition } from "@/lib/use-smooth-position"
+import { formatDuration } from "@/lib/library"
+import type { LyricLine, LyricsState } from "@/lib/lyrics"
 import { isThemeId } from "@/hooks/use-animated-theme"
 import { useIdle } from "@/hooks/use-idle"
-import { useLighterStage } from "@/hooks/use-lighter-stage"
 import { toggleFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { hasOpenOverlay, targetOwnsKey } from "@/lib/shortcuts"
 
 const DOCK_IDLE_MS = 3000
 const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : "0:00")
-
-/**
- * Owns the 60fps smoothed clock so only the stage re-renders every frame; themes that only
- * change on line boundaries skip the 60fps loop completely.
- */
-function LiveStage({
-  theme,
-  continuous,
-  isHeavy,
-  onTooSlow,
-  lines,
-  position,
-  duration,
-  isPlaying,
-  track,
-}: {
-  theme: AnimatedThemeId
-  continuous: boolean
-  /** Worth watching whether the device can keep up. */
-  isHeavy: boolean
-  /** It cannot, and drawing less did not help. */
-  onTooSlow: () => void
-  lines: LyricLine[]
-  position: number
-  duration: number
-  isPlaying: boolean
-  track: Track
-}) {
-  const smoothPosition = useSmoothPosition(position, isPlaying && continuous)
-  const isLighter = useLighterStage(isHeavy && isPlaying, onTooSlow)
-  const activeIndex = activeLineIndex(lines, smoothPosition)
-  const lineProgress = continuous ? lineProgressAt(lines, activeIndex, smoothPosition, duration) : 0
-  return (
-    <AnimatedLyricsStage
-      theme={theme}
-      lines={lines}
-      activeIndex={activeIndex}
-      lineProgress={lineProgress}
-      position={smoothPosition}
-      track={track}
-      duration={duration}
-      isPlaying={isPlaying}
-      isLighter={isHeavy && isLighter}
-    />
-  )
-}
-
-function StageMessage({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground">
-      {children}
-    </div>
-  )
-}
-
-/** Without this, a theme that a device cannot draw would take the whole app down to a blank page. */
-class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  render() {
-    if (!this.state.failed) return this.props.children
-    return (
-      <StageMessage>
-        <p>This theme does not work on this device.</p>
-        <p className="text-xs">Pick another one from the menu below.</p>
-      </StageMessage>
-    )
-  }
-}
 
 export function AnimatedLyricsView({
   state,
@@ -149,10 +74,11 @@ export function AnimatedLyricsView({
   const [dockHovered, setDockHovered] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const isFullscreen = useIsFullscreen()
+  const floating = useFloatingLyrics()
   // The dock tucks away whenever idle inside this stage (even while paused, for clean
   // screenshots); never while hovered, scrubbing, or under an open menu/dialog.
   const dockHidden = useIdle(
-    !pickerOpen && !menuOpen && scrub === null && !dockHovered,
+    !pickerOpen && !menuOpen && scrub === null && !dockHovered && !floating.isOpen,
     DOCK_IDLE_MS,
     stageRef
   )
@@ -202,7 +128,17 @@ export function AnimatedLyricsView({
   const themeMeta = ANIMATED_THEMES.find((item) => item.id === theme) ?? ANIMATED_THEMES[0]
 
   let stage: ReactNode
-  if (state.status === "error") {
+  if (floating.isOpen) {
+    stage = (
+      <StageMessage>
+        <PictureInPicture2 className="size-6" />
+        <p>Playing in the floating window</p>
+        <Button variant="outline" size="sm" onClick={floating.close}>
+          Bring it back
+        </Button>
+      </StageMessage>
+    )
+  } else if (state.status === "error") {
     stage = (
       <StageMessage>
         <p>
@@ -253,7 +189,7 @@ export function AnimatedLyricsView({
     )
   } else {
     stage = (
-      <StageBoundary key={theme}>
+      <StageBoundary key={theme} hint="Pick another one from the menu below.">
         <LiveStage
           theme={theme}
           continuous={themeMeta.continuous}
@@ -412,6 +348,18 @@ export function AnimatedLyricsView({
                   ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
+              {floating.isSupported ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Floating window"
+                  title="Floating window"
+                  aria-pressed={floating.isOpen}
+                  onClick={floating.isOpen ? floating.close : floating.open}
+                >
+                  <PictureInPicture2 className="size-4" />
+                </Button>
+              ) : null}
               <Button
                 variant="ghost"
                 size="icon-sm"

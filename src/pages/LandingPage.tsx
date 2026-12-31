@@ -19,6 +19,7 @@ import {
   Smartphone,
   type LucideIcon,
 } from "lucide-react"
+import { SeatsTaken } from "@/components/auth/SeatsTaken"
 import { GithubMark } from "@/components/shared/GithubMark"
 import { useSupport } from "@/components/support/SupportDialog"
 import { Button } from "@/components/ui/button"
@@ -196,6 +197,7 @@ export function LandingPage() {
               <Heart />
               Support the project
             </Button>
+            <SeatsTaken className="text-sm sm:px-2 text-muted-foreground" />
           </div>
         </div>
 

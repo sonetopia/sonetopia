@@ -138,18 +138,113 @@ describe("LyricsEditorDialog", () => {
     expect(player.toggle).toHaveBeenCalledOnce()
   })
 
+  it("jumps with the arrow keys while something in the dialog has the focus", async () => {
+    await open(synced)
+    setNow(10)
+    fireEvent.keyDown(button("Play"), { key: "ArrowRight" })
+    expect(now).toBe(12)
+    fireEvent.keyDown(row("two"), { key: "ArrowLeft" })
+    expect(now).toBe(10)
+  })
+
   it("corrects one line, moves all of them, and undoes both", async () => {
     await open(synced)
     fireEvent.click(row("two"))
     expect(now).toBe(5)
-    press("Move this line −0.1s")
+    press("Move this line earlier")
     expect(rowTimes()).toEqual(["0:01.00", "0:04.90"])
-    press("+0.5s")
+    press("Move all lines later")
     expect(rowTimes()).toEqual(["0:01.50", "0:05.40"])
     press("Undo")
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true })
     expect(rowTimes()).toEqual(["0:01.00", "0:05.00"])
     expect(button("Save").disabled).toBe(true)
+  })
+
+  it("moves by the amount that is filled in", async () => {
+    await open(synced)
+    fireEvent.click(row("two"))
+    const amount = screen.getByRole("textbox", { name: "Move this line by seconds" })
+    fireEvent.change(amount, { target: { value: "1,25" } })
+    press("Move this line later")
+    expect(rowTimes()).toEqual(["0:01.00", "0:06.25"])
+
+    // it stays for the next line
+    fireEvent.click(row("one"))
+    press("Move this line later")
+    expect(rowTimes()).toEqual(["0:02.25", "0:06.25"])
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Move this line by seconds" }), {
+      target: { value: "a" },
+    })
+    expect(button("Move this line later").disabled).toBe(true)
+    expect(button("Move all lines later").disabled).toBe(false)
+  })
+
+  describe("the time of a line", () => {
+    const list = (part: string) => screen.getByLabelText(part)
+    const isOpen = (part: string) => list(part).getAttribute("aria-expanded") === "true"
+    // straight from the list: looking for a role among this many options is slow
+    const options = (part: string) => [
+      ...document
+        .getElementById(list(part).getAttribute("aria-controls")!)!
+        .querySelectorAll<HTMLElement>("[role=option]"),
+    ]
+    const show = async (part: string) => {
+      fireEvent.click(list(part))
+      await waitFor(() => expect(options(part).length).toBeGreaterThan(0))
+      return options(part).map((option) => option.textContent)
+    }
+    const pick = async (part: string, index: number) => {
+      const item = options(part)[index]
+      // a click only counts when it started on the item
+      fireEvent.pointerDown(item)
+      fireEvent.click(item, { detail: 1 })
+      await waitFor(() => expect(isOpen(part)).toBe(false))
+    }
+    const openAt = (time: number | null) => {
+      saveDraft("song", [{ text: "one", time: 1 }, { text: "two", time }])
+      return open(synced, { ...track, duration: 125 })
+    }
+
+    it("can be picked for a line without one", async () => {
+      await openAt(null)
+      expect(list("Minutes").textContent).toContain("--")
+      expect(await show("Minutes")).toEqual(["0", "1", "2"])
+      await pick("Minutes", 1)
+      expect(rowTimes()).toEqual(["0:01.00", "1:00.00"])
+      expect(await show("Seconds")).toHaveLength(60)
+      await pick("Seconds", 58)
+      expect(rowTimes()).toEqual(["0:01.00", "1:58.00"])
+    })
+
+    it("can be picked to the hundredth", async () => {
+      await openAt(5)
+      fireEvent.click(row("two"))
+      expect(await show("Hundredths of a second")).toHaveLength(100)
+      await pick("Hundredths of a second", 25)
+      expect(rowTimes()).toEqual(["0:01.00", "0:05.25"])
+    })
+
+    it("stays inside the song, and leaves the keys to the open list", async () => {
+      await openAt(118.25)
+      fireEvent.click(row("two"))
+      await show("Minutes")
+      // 2:58 is past the end
+      await pick("Minutes", 2)
+      expect(rowTimes()).toEqual(["0:01.00", "2:05.00"])
+      expect(await show("Seconds")).toEqual(["00", "01", "02", "03", "04", "05"])
+
+      // Space chooses here, it does not mark the line
+      setNow(10)
+      fireEvent.keyDown(options("Seconds")[3], { key: " " })
+      expect(rowTimes()).toEqual(["0:01.00", "2:03.00"])
+      await waitFor(() => expect(isOpen("Seconds")).toBe(false))
+
+      // the arrow keys still jump while a closed one has the focus
+      fireEvent.keyDown(list("Seconds"), { key: "ArrowRight" })
+      expect(now).toBe(12)
+    })
   })
 
   it("does not save lines in the wrong order, and shows which one it is", async () => {
@@ -203,7 +298,7 @@ describe("LyricsEditorDialog", () => {
   it("keeps the work and the dialog when saving fails", async () => {
     setTrackLyricsFile.mockRejectedValue(new Error("Storage is full"))
     const { onOpenChange } = await open(synced)
-    press("+0.5s")
+    press("Move all lines later")
     press("Save")
     await waitFor(() => expect(button("Save").disabled).toBe(false))
     expect(onOpenChange).not.toHaveBeenCalled()

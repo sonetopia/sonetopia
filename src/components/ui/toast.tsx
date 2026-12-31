@@ -177,6 +177,22 @@ function ToastIcon({ type }: { type: string | undefined }) {
   )
 }
 
+/** Fills up in the time it usually takes, then waits near the end: this is a guess, not a measurement. */
+function ToastProgress({ usualTime }: { usualTime: number }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="toast-progress"
+      className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"
+    >
+      <div
+        className="h-full animate-[toast-progress_linear_both] rounded-full bg-primary"
+        style={{ animationDuration: `${usualTime}ms` }}
+      />
+    </div>
+  )
+}
+
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager()
 
@@ -187,6 +203,9 @@ function ToastList() {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <ToastTitle />
           <ToastDescription />
+          {toastItem.type === "loading" && toastItem.data?.usualTime ? (
+            <ToastProgress usualTime={toastItem.data.usualTime} />
+          ) : null}
         </div>
         {toastItem.actionProps ? (
           <ToastAction {...toastItem.actionProps} />

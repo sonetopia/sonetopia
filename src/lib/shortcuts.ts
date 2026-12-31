@@ -93,6 +93,7 @@ const SPACE = [
   '[role="switch"]',
   '[role="menuitem"]',
   '[role="tab"]',
+  '[role="listbox"]',
 ].join(",")
 
 /** True when the focused element needs this key for itself, so the shortcut must stay out of its way. */

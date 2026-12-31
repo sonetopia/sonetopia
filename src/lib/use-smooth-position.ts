@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { useStageWindow } from "@/lib/stage-window"
 
 /** A song that is this much further back than it was has been rewound; it never does that by itself. */
 const REWOUND_SECONDS = 0.3
@@ -28,6 +29,7 @@ function paceAt(ahead: number) {
 export function useSmoothPosition(position: number, isPlaying: boolean) {
   const [smooth, setSmooth] = useState(position)
   const latest = useRef(position)
+  const view = useStageWindow()
 
   useEffect(() => {
     latest.current = position
@@ -38,7 +40,8 @@ export function useSmoothPosition(position: number, isPlaying: boolean) {
 
     let clock = latest.current
     let seen = latest.current
-    let seenAt = performance.now()
+    // every window counts from the moment it was opened, and so do its frames
+    let seenAt = view.performance.now()
     let before = seenAt
     let frame = 0
 
@@ -58,11 +61,11 @@ export function useSmoothPosition(position: number, isPlaying: boolean) {
         clock = Math.max(clock, next)
       }
       setSmooth(clock)
-      frame = requestAnimationFrame(step)
+      frame = view.requestAnimationFrame(step)
     }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [isPlaying])
+    frame = view.requestAnimationFrame(step)
+    return () => view.cancelAnimationFrame(frame)
+  }, [isPlaying, view])
 
   // Paused, just resumed, or just seeked: the raw position is the truth. The margin is for
   // rounding: a clock that waits at its maximum would otherwise be in and out of it.

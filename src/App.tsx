@@ -8,6 +8,7 @@ import { SupportDialogProvider } from "@/components/support/SupportDialog"
 import { AppShell } from "@/components/layout/AppShell"
 import { PublicShell } from "@/components/layout/PublicShell"
 import { NowPlayingView } from "@/components/player/NowPlayingView"
+import { FloatingLyricsProvider } from "@/components/player/FloatingLyrics"
 import { PlayerProvider } from "@/components/player/PlayerProvider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NotificationToast } from "@/components/ui/notification-toast"
@@ -49,6 +50,7 @@ function App() {
           <SessionProviders>
             <PlayerProvider>
               <TooltipProvider>
+                <FloatingLyricsProvider>
                 <BrowserRouter>
                   <PlaylistImportsProvider>
                   <GlobalShortcuts />
@@ -97,6 +99,7 @@ function App() {
                   </Routes>
                   </PlaylistImportsProvider>
                 </BrowserRouter>
+                </FloatingLyricsProvider>
               </TooltipProvider>
             </PlayerProvider>
           </SessionProviders>

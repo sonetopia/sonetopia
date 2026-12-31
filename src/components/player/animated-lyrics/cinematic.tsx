@@ -7,6 +7,7 @@ import { buildScene, columnsFor, terminalColumnsFor } from "@/lib/cinematic/scen
 import { LIGHTER_SCALE } from "@/hooks/use-lighter-stage"
 import { useReducedMotion, useRestored, useSize } from "@/hooks/use-stage"
 import { useCoverUrl } from "@/lib/covers"
+import { useStageWindow } from "@/lib/stage-window"
 import { loadImage } from "@/lib/video-export/frame-kit"
 
 /** Pixels painted at most, about a 1440p screen. More is not visibly sharper, only slower. */
@@ -17,6 +18,7 @@ export function CinematicTheme({ lines, activeIndex, position, track, duration, 
   const frameRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [painter] = useState(() => new CinematicPainter())
+  const view = useStageWindow()
   const size = useSize(frameRef)
   const calm = useReducedMotion()
   const restored = useRestored(canvasRef)
@@ -74,7 +76,7 @@ export function CinematicTheme({ lines, activeIndex, position, track, duration, 
     const { width, height } = size
     const sharp = Math.min(
       2,
-      window.devicePixelRatio || 1,
+      view.devicePixelRatio || 1,
       Math.sqrt(MAX_PIXELS / (width * height))
     )
     const pixelRatio = isLighter ? sharp * LIGHTER_SCALE : sharp
@@ -84,7 +86,7 @@ export function CinematicTheme({ lines, activeIndex, position, track, duration, 
       canvas.height = h
     }
     painter.paint(ctx, { scene, time: position, width, height, pixelRatio, lamp, mosaic, calm, centreY: 0.47 })
-  }, [painter, scene, size, position, lamp, mosaic, calm, isReady, isLighter, restored])
+  }, [painter, scene, size, position, lamp, mosaic, calm, isReady, isLighter, restored, view])
 
   return (
     <div ref={frameRef} className="relative h-full w-full overflow-hidden bg-[#06070c]">
