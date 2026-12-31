@@ -181,36 +181,70 @@ describe("LyricsEditorDialog", () => {
     expect(button("Move all lines later").disabled).toBe(false)
   })
 
-  it("takes a typed time for a line, with or without one", async () => {
-    saveDraft("song", [{ text: "one", time: 1 }, { text: "two", time: null }])
-    const { onOpenChange } = await open(synced)
-    const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Time of this line" })
-    fireEvent.change(field(), { target: { value: "1:05.3" } })
-    // nothing counts before it is finished
-    expect(rowTimes()).toEqual(["0:01.00", "--:--"])
-    fireEvent.keyDown(field(), { key: "Enter" })
-    expect(rowTimes()).toEqual(["0:01.00", "1:05.30"])
-    expect(document.activeElement).toBe(row("two"))
+  describe("the time of a line", () => {
+    const list = (part: string) => screen.getByLabelText(part)
+    const isOpen = (part: string) => list(part).getAttribute("aria-expanded") === "true"
+    // straight from the list: looking for a role among this many options is slow
+    const options = (part: string) => [
+      ...document
+        .getElementById(list(part).getAttribute("aria-controls")!)!
+        .querySelectorAll<HTMLElement>("[role=option]"),
+    ]
+    const show = async (part: string) => {
+      fireEvent.click(list(part))
+      await waitFor(() => expect(options(part).length).toBeGreaterThan(0))
+      return options(part).map((option) => option.textContent)
+    }
+    const pick = async (part: string, index: number) => {
+      const item = options(part)[index]
+      // a click only counts when it started on the item
+      fireEvent.pointerDown(item)
+      fireEvent.click(item, { detail: 1 })
+      await waitFor(() => expect(isOpen(part)).toBe(false))
+    }
+    const openAt = (time: number | null) => {
+      saveDraft("song", [{ text: "one", time: 1 }, { text: "two", time }])
+      return open(synced, { ...track, duration: 125 })
+    }
 
-    fireEvent.change(field(), { target: { value: "7,5" } })
-    fireEvent.blur(field())
-    expect(rowTimes()).toEqual(["0:01.00", "0:07.50"])
+    it("can be picked for a line without one", async () => {
+      await openAt(null)
+      expect(list("Minutes").textContent).toContain("--")
+      expect(await show("Minutes")).toEqual(["0", "1", "2"])
+      await pick("Minutes", 1)
+      expect(rowTimes()).toEqual(["0:01.00", "1:00.00"])
+      expect(await show("Seconds")).toHaveLength(60)
+      await pick("Seconds", 58)
+      expect(rowTimes()).toEqual(["0:01.00", "1:58.00"])
+    })
 
-    // these keys are for the text here, not for the song or the last step
-    fireEvent.keyDown(field(), { key: "k" })
-    fireEvent.keyDown(field(), { key: "z", ctrlKey: true })
-    expect(paused).toBe(true)
-    expect(rowTimes()).toEqual(["0:01.00", "0:07.50"])
+    it("can be picked to the hundredth", async () => {
+      await openAt(5)
+      fireEvent.click(row("two"))
+      expect(await show("Hundredths of a second")).toHaveLength(100)
+      await pick("Hundredths of a second", 25)
+      expect(rowTimes()).toEqual(["0:01.00", "0:05.25"])
+    })
 
-    fireEvent.change(field(), { target: { value: "1:99" } })
-    expect(field().getAttribute("aria-invalid")).toBe("true")
-    fireEvent.blur(field())
-    expect(field().value).toBe("0:07.50")
+    it("stays inside the song, and leaves the keys to the open list", async () => {
+      await openAt(118.25)
+      fireEvent.click(row("two"))
+      await show("Minutes")
+      // 2:58 is past the end
+      await pick("Minutes", 2)
+      expect(rowTimes()).toEqual(["0:01.00", "2:05.00"])
+      expect(await show("Seconds")).toEqual(["00", "01", "02", "03", "04", "05"])
 
-    fireEvent.change(field(), { target: { value: "9" } })
-    fireEvent.keyDown(field(), { key: "Escape" })
-    expect(field().value).toBe("0:07.50")
-    expect(onOpenChange).not.toHaveBeenCalled()
+      // Space chooses here, it does not mark the line
+      setNow(10)
+      fireEvent.keyDown(options("Seconds")[3], { key: " " })
+      expect(rowTimes()).toEqual(["0:01.00", "2:03.00"])
+      await waitFor(() => expect(isOpen("Seconds")).toBe(false))
+
+      // the arrow keys still jump while a closed one has the focus
+      fireEvent.keyDown(list("Seconds"), { key: "ArrowRight" })
+      expect(now).toBe(12)
+    })
   })
 
   it("does not save lines in the wrong order, and shows which one it is", async () => {

@@ -10,12 +10,13 @@ import {
   lyricsFile,
   mergeText,
   nextLine,
-  parseTime,
+  parseSeconds,
   preciseTime,
   saveDraft,
   setTime,
   shiftTimes,
   textOf,
+  timeParts,
   type EditorLine,
 } from "@/lib/lyrics-editor"
 
@@ -157,28 +158,21 @@ describe("saving", () => {
   })
 })
 
-describe("parseTime", () => {
-  it.each([
-    ["1:05.30", 65.3],
-    ["65.3", 65.3],
-    [" 65,3 ", 65.3],
-    ["1:5", 65],
-    ["0:59", 59],
-    ["65", 65],
-    ["0,25", 0.25],
-    [".5", 0.5],
-    ["12:00.999", 721],
-    ["3.", 3],
-  ])("reads %s", (text, seconds) => expect(parseTime(text)).toBe(seconds))
-
-  it.each(["", " ", ".", ":", "1:", "1:60", "1:234", "1:05:30", "-1", "abc", "1.2.3", "1e3"])(
-    "refuses “%s”",
-    (text) => expect(parseTime(text)).toBeNull()
+describe("parseSeconds", () => {
+  it.each([["0.5", 0.5], [" 1,25 ", 1.25], ["2", 2], [".1", 0.1], ["3.", 3], ["0.255", 0.26]])(
+    "reads “%s”",
+    (text, seconds) => expect(parseSeconds(text)).toBe(seconds)
   )
 
-  it("reads back what the editor shows", () => {
-    for (const time of [0, 0.05, 9.99, 59.99, 60, 754.2]) expect(parseTime(preciseTime(time))).toBe(time)
-  })
+  it.each(["", " ", ".", "-1", "abc", "1.2.3", "1e3", "1:05"])("refuses “%s”", (text) =>
+    expect(parseSeconds(text)).toBeNull()
+  )
+})
+
+it("splits a time the way it is shown", () => {
+  expect(timeParts(65.3)).toEqual({ minutes: 1, seconds: 5, hundredths: 30 })
+  expect(timeParts(59.99)).toEqual({ minutes: 0, seconds: 59, hundredths: 99 })
+  expect(timeParts(0)).toEqual({ minutes: 0, seconds: 0, hundredths: 0 })
 })
 
 describe("drafts", () => {

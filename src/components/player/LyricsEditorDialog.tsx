@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { cn } from "cn"
-import { LoaderCircle, Minus, Pause, Play, Plus, Undo2 } from "lucide-react"
+import { ArrowLeft, ArrowRight, LoaderCircle, Minus, Pause, Play, Plus, Undo2 } from "lucide-react"
 import { SeekSlider } from "@/components/player/SeekSlider"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,8 +14,16 @@ import {
 import { Input } from "@/components/ui/input"
 import { notify } from "@/components/ui/notification-toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { useAudioValue, useEditorAudio } from "@/hooks/use-editor-audio"
+import { useAudioValue, useDuration, useEditorAudio } from "@/hooks/use-editor-audio"
 import { formatDuration, useLibrary, type Track } from "@/lib/library"
 import { getLyrics } from "@/lib/lyrics"
 import {
@@ -27,7 +35,7 @@ import {
   lyricsFile,
   mergeText,
   nextLine,
-  parseTime,
+  parseSeconds,
   preciseTime,
   sameLines,
   saveDraft,
@@ -35,6 +43,7 @@ import {
   shiftTimes,
   startsTooEarly,
   textOf,
+  timeParts,
   type EditorLine,
   type LyricsCheck,
 } from "@/lib/lyrics-editor"
@@ -291,6 +300,7 @@ function Editor({
         <TimingList
           step={step}
           audio={player.audio}
+          fallbackDuration={track.duration}
           canUndo={past.length > 0}
           onUndo={undo}
           onPick={(index) => {
@@ -382,6 +392,7 @@ function CheckNote({
 function TimingList({
   step: { lines, cursor },
   audio,
+  fallbackDuration,
   canUndo,
   onUndo,
   onPick,
@@ -390,6 +401,7 @@ function TimingList({
 }: {
   step: Step
   audio: HTMLAudioElement
+  fallbackDuration: number
   canUndo: boolean
   onUndo: () => void
   onPick: (index: number) => void
@@ -401,6 +413,8 @@ function TimingList({
   const [allShift, setAllShift] = useState("0.5")
   const singing = useAudioValue(audio, (element) => lineAt(lines, element.currentTime))
   const playing = useAudioValue(audio, (element) => !element.paused)
+  // an hour while nobody knows how long the song is
+  const duration = useDuration(audio, fallbackDuration) || 3600
 
   // Follows the line to mark; while listening somewhere else in the song, the line being sung.
   const elsewhere = cursor === null || Math.abs(singing - cursor) > 1
@@ -467,7 +481,7 @@ function TimingList({
         {lines.map((line, index) => {
           const picked = index === cursor
           return (
-            <li key={index} className={cn("relative", picked && "bg-primary/10")}>
+            <li key={index} className={cn(picked && "bg-primary/10")}>
               <button
                 type="button"
                 aria-pressed={picked}
@@ -481,9 +495,7 @@ function TimingList({
                 <span
                   className={cn(
                     "w-13 shrink-0 text-xs text-muted-foreground tabular-nums",
-                    early[index] && "font-medium text-destructive",
-                    // the field below takes its place
-                    picked && "invisible"
+                    early[index] && "font-medium text-destructive"
                   )}
                 >
                   {line.time === null ? "--:--" : preciseTime(line.time)}
@@ -499,28 +511,30 @@ function TimingList({
                 </span>
               </button>
               {picked ? (
-                <TimeField
-                  time={line.time}
-                  early={early[index]}
-                  onChange={(time) => onChange(setTime(lines, index, time))}
-                />
-              ) : null}
-              {picked && line.time !== null ? (
-                <div className="flex flex-wrap items-center gap-2 pr-2 pb-2 pl-[4.75rem]">
-                  <ShiftControl
-                    label="Move this line"
-                    amount={lineShift}
-                    onAmount={setLineShift}
-                    onShift={(seconds) => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pr-2 pb-2 pl-[4.75rem]">
+                  <TimePicker
+                    time={line.time}
+                    duration={duration}
+                    onChange={(time) => onChange(setTime(lines, index, time))}
                   />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => onChange(setTime(lines, index, null))}
-                  >
-                    Remove time
-                  </Button>
+                  {line.time !== null ? (
+                    <div className="flex items-center gap-2">
+                      <ShiftControl
+                        label="Move this line"
+                        amount={lineShift}
+                        onAmount={setLineShift}
+                        onShift={(seconds) => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => onChange(setTime(lines, index, null))}
+                      >
+                        Remove time
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </li>
@@ -531,52 +545,63 @@ function TimingList({
   )
 }
 
-/** The time of the picked line, to type over. It counts once the field is left or Enter is pressed. */
-function TimeField({
+const twoDigits = (value: number) => String(value).padStart(2, "0")
+
+/** The time of the picked line in minutes, seconds and hundredths, never past the end of the song. */
+function TimePicker({
   time,
-  early,
+  duration,
   onChange,
 }: {
   time: number | null
-  early: boolean
+  duration: number
   onChange: (time: number) => void
 }) {
-  // what is typed, until it counts
-  const [text, setText] = useState<string | null>(null)
-  const typed = text === null ? null : parseTime(text)
-
-  function finish() {
-    if (typed !== null && typed !== time) onChange(typed)
-    setText(null)
-  }
-
+  const end = timeParts(duration)
+  const { minutes, seconds, hundredths } = timeParts(time ?? 0)
+  const inLastMinute = minutes >= end.minutes
+  const parts = [
+    { label: "Minutes", value: minutes, last: end.minutes, seconds: 60, show: String },
+    { label: "Seconds", value: seconds, last: inLastMinute ? end.seconds : 59, seconds: 1, show: twoDigits },
+    {
+      label: "Hundredths of a second",
+      value: hundredths,
+      last: inLastMinute && seconds >= end.seconds ? end.hundredths : 99,
+      seconds: 0.01,
+      show: twoDigits,
+    },
+  ]
   return (
-    <Input
-      aria-label="Time of this line"
-      autoComplete="off"
-      placeholder="--:--"
-      value={text ?? (time === null ? "" : preciseTime(time))}
-      aria-invalid={Boolean(text?.trim()) && typed === null}
-      onFocus={(event) => event.currentTarget.select()}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={finish}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault()
-          finish()
-          // on to the line itself, where Enter plays from the new time
-          event.currentTarget.closest("li")?.querySelector("button")?.focus()
-        } else if (event.key === "Escape" && text !== null) {
-          // only drops what was typed; the next one closes the editor
-          event.stopPropagation()
-          setText(null)
-        }
-      }}
-      className={cn(
-        "absolute top-1 left-1.5 h-7 w-16 rounded-md px-[5px] text-xs tabular-nums placeholder:text-xs md:text-xs",
-        early && "font-medium text-destructive"
-      )}
-    />
+    <div role="group" aria-label="Time of this line" className="flex items-center gap-0.5 text-xs">
+      {parts.map(({ label, value, last, seconds: size, show }, at) => (
+        <Fragment key={label}>
+          {at > 0 ? <span className="text-muted-foreground">{at === 1 ? ":" : "."}</span> : null}
+          <Select
+            value={time === null ? null : value}
+            onValueChange={(next: number | null) =>
+              next !== null && onChange(Math.min(duration, (time ?? 0) + (next - value) * size))
+            }
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={label}
+              className="gap-0.5 bg-background pr-1 pl-1.5 text-xs tabular-nums data-[size=sm]:h-6 data-[size=sm]:rounded-md [&_svg]:size-3"
+            >
+              <SelectValue>{(picked: number | null) => (picked === null ? "--" : show(picked))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false} className="max-h-56 min-w-16">
+              <SelectGroup>
+                {Array.from({ length: last + 1 }, (_, option) => (
+                  <SelectItem key={option} value={option} className="tabular-nums">
+                    {show(option)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Fragment>
+      ))}
+    </div>
   )
 }
 
@@ -592,7 +617,7 @@ function ShiftControl({
   onAmount: (amount: string) => void
   onShift: (seconds: number) => void
 }) {
-  const seconds = parseTime(amount)
+  const seconds = parseSeconds(amount)
   return (
     <div role="group" aria-label={label} className="flex items-center gap-1">
       <Button
@@ -613,7 +638,7 @@ function ShiftControl({
         aria-invalid={!seconds}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => onAmount(event.target.value)}
-        className="h-6 w-11 rounded-md px-1 text-center text-xs tabular-nums md:text-xs"
+        className="h-6 w-11 rounded-md bg-background px-1 text-center text-xs tabular-nums md:text-xs"
       />
       <span className="text-xs text-muted-foreground">s</span>
       <Button
@@ -646,9 +671,8 @@ function Transport({
 }) {
   const playing = useAudioValue(audio, (element) => !element.paused)
   const seconds = useAudioValue(audio, (element) => Math.floor(element.currentTime))
-  const length = useAudioValue(audio, (element) => element.duration || 0)
   const [rate, chooseRate] = useState(RATES[0])
-  const duration = Number.isFinite(length) && length > 0 ? length : fallbackDuration
+  const duration = useDuration(audio, fallbackDuration)
 
   return (
     <div className="shrink-0">
@@ -734,7 +758,7 @@ function MarkButton({
         if (onMarkButton && event.key === " ") event.preventDefault()
         return
       }
-      // the fields for a time and an amount keep every key, also those to undo
+      // the field for an amount keeps every key, also the one to undo
       if (targetOwnsKey({ key: "k" }, target)) return
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
         event.preventDefault()
@@ -748,7 +772,8 @@ function MarkButton({
       } else if (event.key.toLowerCase() === "k") {
         if (!event.repeat) toggle()
       } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        if (targetOwnsKey(event, target)) return
+        // a closed dropdown has no use for these two
+        if (targetOwnsKey(event, target) && !target?.closest("button")) return
         event.preventDefault()
         song.seek(audio.currentTime + (event.key === "ArrowLeft" ? -JUMP_SECONDS : JUMP_SECONDS))
       }
@@ -790,7 +815,10 @@ function MarkButton({
         )}
       </Button>
       <p className="hidden text-center text-xs text-muted-foreground pointer-fine:block">
-        Space marks the line, K plays or pauses, ← and → jump {JUMP_SECONDS} seconds.
+        Space marks the line, K plays or pauses,{" "}
+        <ArrowLeft role="img" aria-label="left arrow" className="inline size-3.5 align-[-0.2em]" /> and{" "}
+        <ArrowRight role="img" aria-label="right arrow" className="inline size-3.5 align-[-0.2em]" /> jump{" "}
+        {JUMP_SECONDS} seconds.
       </p>
     </div>
   )
