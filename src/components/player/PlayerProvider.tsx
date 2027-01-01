@@ -3,18 +3,27 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react"
 import { getAudio, mediaUrl } from "@/api/audio"
+import { notify } from "@/components/ui/notification-toast"
+import {
+  createEqualizerGraph,
+  loadEqualizer,
+  saveEqualizer,
+  type EqualizerGraph,
+  type EqualizerSettings,
+} from "@/lib/equalizer"
 import { artistName, AUDIO_KINDS, useLibrary, type Track } from "@/lib/library"
-import { t, useLang } from "@/lib/i18n"
 import { shuffleWithFirst, stepIndex, type RepeatMode } from "@/lib/playback"
 import { loadJSON, saveJSON } from "@/lib/persist"
 import { useCoverUrl } from "@/lib/covers"
 import { useAuth } from "@/lib/auth"
+import { t, useLang } from "@/lib/i18n"
 
 type PlayerPrefs = {
   volume: number
@@ -138,6 +147,8 @@ type PlayerValue = {
   previous: () => void
   seek: (seconds: number) => void
   setVolume: (volume: number) => void
+  equalizer: EqualizerSettings
+  setEqualizer: (patch: Partial<EqualizerSettings>) => void
   toggleShuffle: () => void
   cycleRepeat: () => void
   enqueueNext: (track: Track) => void
@@ -172,6 +183,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const sleepRef = useRef<SleepTimer>(null)
   const recoveryRef = useRef({ trackId: "", attempts: 0 })
   const lastTimeRef = useRef({ trackId: "", time: 0 })
+  const graphRef = useRef<EqualizerGraph | null>(null)
+  /** What the previous audio element was playing when the equalizer switch replaced it. */
+  const handoverRef = useRef<{ url: string; time: number } | null>(null)
 
   const [restoredQueue] = useState(() => loadQueueSnapshot(user?.id))
   const [prefs, setPrefs] = useState<PlayerPrefs>(() =>
@@ -188,6 +202,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [nowPlayingRequest, setNowPlayingRequest] = useState(0)
   const requestNowPlaying = useCallback(() => setNowPlayingRequest((n) => n + 1), [])
   const [sleepTimer, setSleepTimerState] = useState<SleepTimer>(null)
+  const [equalizer, setEqualizerState] = useState<EqualizerSettings>(loadEqualizer)
+  const equalizerRef = useRef(equalizer)
 
   const { volume, repeat, shuffle } = prefs
   const queue = useMemo(
@@ -216,6 +232,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * (autoplay / background policy); load failures are handled by `recoverFromError`.
    */
   const playAudio = useCallback((audio: HTMLAudioElement) => {
+    // Built on the first play rather than at load: browsers only start audio after a user action.
+    if (equalizerRef.current.enabled) {
+      graphRef.current ??= createEqualizerGraph(audio, equalizerRef.current.gains)
+      graphRef.current.resume()
+    }
     void audio.play().catch((cause: unknown) => {
       if (cause instanceof DOMException && cause.name === "NotAllowedError") setIsPlaying(false)
     })
@@ -427,6 +448,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const resume = () => {
       const audio = audioRef.current
+      if (document.visibilityState === "visible" && isPlaying) graphRef.current?.resume()
       if (
         document.visibilityState !== "visible" ||
         !isPlaying ||
@@ -461,6 +483,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const setEqualizer = useCallback((patch: Partial<EqualizerSettings>) => {
+    const next = { ...equalizerRef.current, ...patch }
+    equalizerRef.current = next
+    saveEqualizer(next)
+    graphRef.current?.setGains(next.gains)
+    setEqualizerState(next)
+  }, [])
+
+  // An element can neither leave the equalizer once routed through it nor become CORS-enabled
+  // while loaded, so the switch swaps the <audio> element (its `key`) and the new one continues
+  // where the old one was.
+  useLayoutEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.volume = volumeRef.current
+    const handover = handoverRef.current
+    handoverRef.current = null
+    if (handover) {
+      switchingSourceRef.current = true
+      audio.src = handover.url
+      audio.currentTime = handover.time
+      if (isPlayingRef.current) playAudio(audio)
+    }
+    return () => {
+      if (audio.hasAttribute("src")) {
+        handoverRef.current = { url: audio.src, time: audio.currentTime || lastTimeRef.current.time }
+      }
+      audio.pause()
+      audio.removeAttribute("src")
+      audio.load()
+      graphRef.current?.close()
+      graphRef.current = null
+    }
+  }, [equalizer.enabled, playAudio])
+
   useEffect(() => {
     volumeRef.current = volume
     const audio = audioRef.current
@@ -481,6 +538,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const attempts = recoveryRef.current
     if (attempts.trackId !== track.id) recoveryRef.current = { trackId: track.id, attempts: 0 }
     if (recoveryRef.current.attempts >= MAX_RECOVERY_ATTEMPTS) {
+      // The equalizer needs CORS headers that plain playback does without, so try without it.
+      if (equalizerRef.current.enabled) {
+        setEqualizer({ enabled: false })
+        notify.error(t("The equalizer was turned off"), t("This audio could not be played through it."))
+        return
+      }
       setIsPlaying(false)
       return
     }
@@ -502,7 +565,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setPlaybackSrc({ trackId: track.id, url })
       })
       .catch(() => setIsPlaying(false))
-  }, [getSignedUrl, playAudio])
+  }, [getSignedUrl, playAudio, setEqualizer])
 
   const stopForSleep = useCallback(() => {
     const audio = audioRef.current
@@ -761,6 +824,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       previous,
       seek,
       setVolume,
+      equalizer,
+      setEqualizer,
       toggleShuffle,
       cycleRepeat,
       enqueueNext,
@@ -793,6 +858,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       previous,
       seek,
       setVolume,
+      equalizer,
+      setEqualizer,
       toggleShuffle,
       cycleRepeat,
       enqueueNext,
@@ -816,11 +883,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     <PlayerContext.Provider value={value}>
       {children}
       <audio
+        key={equalizer.enabled ? "equalizer" : "plain"}
         ref={audioRef}
+        crossOrigin={equalizer.enabled ? "anonymous" : undefined}
         loop={repeat === "one" && sleepTimer?.kind !== "track"}
         preload="auto"
         onTimeUpdate={(event) => {
           const audio = event.currentTarget
+          if (audio !== audioRef.current) return
           setPosition(audio.currentTime)
           if (current) lastTimeRef.current = { trackId: current.id, time: audio.currentTime }
           tickSleepTimer(audio)
@@ -841,7 +911,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
         onPause={(event) => {
           const audio = event.currentTarget
-          if (switchingSourceRef.current || audio.ended) return
+          if (audio !== audioRef.current || switchingSourceRef.current || audio.ended) return
+          // a failed load also pauses; `recoverFromError` decides whether playback goes on
+          if (audio.error) return
           if (document.visibilityState === "hidden") {
             // Keep the intent to play (so returning to the app resumes), but let the lock
             // screen show the real state so its play button works.

@@ -397,6 +397,23 @@ export const id = {
   "Playing · ": "Diputar · ",
   "Paused · ": "Dijeda · ",
 
+  // Equalizer
+  "Equalizer": "Equalizer",
+  "Shape the sound while you listen. Downloads and exported videos stay as they are.": "Atur karakter suara saat mendengarkan. Hasil unduhan dan video ekspor tidak berubah.",
+  "Turn the equalizer on": "Aktifkan equalizer",
+  "Preset": "Preset",
+  "Flat": "Datar",
+  "Bass boost": "Bass lebih kuat",
+  "Vocal": "Vokal",
+  "Treble boost": "Treble lebih kuat",
+  "Loudness": "Loudness",
+  "Night": "Malam",
+  "Custom": "Kustom",
+  "{band} level": "Level {band}",
+  "The equalizer was turned off": "Equalizer dimatikan",
+  "This audio could not be played through it.": "Audio ini tidak bisa diputar lewat equalizer.",
+  "This browser does not support the equalizer.": "Browser ini tidak mendukung equalizer.",
+  "On iPhone, music may stop when the screen locks while the equalizer is on. Turn it off if that happens.": "Di iPhone, musik mungkin berhenti saat layar terkunci selama equalizer aktif. Matikan kalau itu terjadi.",
 
   // Sleep timer
   "Sleep timer": "Timer tidur",
@@ -805,4 +822,5 @@ export const id = {
   "Space marks the line, K plays or pauses, {left} and {right} jump {count} seconds.": "Spasi menandai baris, K memutar atau menjeda, {left} dan {right} melompat {count} detik.",
   "left arrow": "panah kiri",
   "right arrow": "panah kanan",
+  "Beta": "Beta",
 } as const

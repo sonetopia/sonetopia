@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
 import {
   Clapperboard,
@@ -28,6 +29,7 @@ import {
 import type { PlaylistImport } from "@/api/playlist-imports"
 import { PlaylistForm } from "@/components/playlist/PlaylistForm"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { EqualizerDialog, EqualizerMenu } from "@/components/player/EqualizerMenu"
 import { SleepTimerMenu } from "@/components/player/SleepTimerMenu"
 import { Separator } from "@/components/ui/separator"
 import { useLibrary } from "@/lib/library"
@@ -86,119 +88,131 @@ export function AppSidebar() {
   // the mobile sidebar is a sheet, so it has to close itself when a link navigates
   const { setOpenMobile } = useSidebar()
   const closeMobile = () => setOpenMobile(false)
+  const [equalizerOpen, setEqualizerOpen] = useState(false)
 
   return (
-    <Sidebar
-      collapsible="icon"
-      className={current ? "h-[calc(100svh-var(--player-bar-height,4.5rem))]" : undefined}
-    >
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              tooltip="Sonetopia"
-              onClick={closeMobile}
-              render={<Link to="/" />}
-            >
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg text-primary-foreground">
-                <img src="/logo-orange-small.png" alt="Sonetopia" className="size-7" />
-              </span>
-              <span className="grid flex-1 text-left leading-tight">
-                <span className="truncate font-heading text-sm font-semibold">Sonetopia</span>
-                <span className="truncate text-[11px] text-muted-foreground">
-                  Your sound, everywhere.
+    <>
+      <Sidebar
+        collapsible="icon"
+        className={current ? "h-[calc(100svh-var(--player-bar-height,4.5rem))]" : undefined}
+      >
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                size="lg"
+                tooltip="Sonetopia"
+                onClick={closeMobile}
+                render={<Link to="/" />}
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg text-primary-foreground">
+                  <img src="/logo-orange-small.png" alt="Sonetopia" className="size-7" />
                 </span>
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
+                <span className="grid flex-1 text-left leading-tight">
+                  <span className="truncate font-heading text-sm font-semibold">Sonetopia</span>
+                  <span className="truncate text-[11px] text-muted-foreground">
+                    Your sound, everywhere.
+                  </span>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
 
-      <SidebarContent className="scrollbar-none">
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu className="space-y-1">
-              {NAV.filter((item) => item.allows?.(user) ?? true).map((item) => (
-                <SidebarMenuItem key={item.to}>
-                  <SidebarMenuButton
-                    tooltip={t(item.label)}
-                    isActive={item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)}
-                    onClick={closeMobile}
-                    render={<NavLink to={item.to} />}
-                  >
-                    <item.icon />
-                    <span>{t(item.label)}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-              <SidebarMenuItem>
-                <SleepTimerMenu />
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {user ? (
-          <>
-            <div className="ps-3 pe-4 mb-2 mt-3">
-              <Separator />
-            </div>
-
-            <SidebarGroup>
-              <SidebarGroupContent>
-                <SidebarMenu className="space-y-1">
-                  <SidebarMenuItem>
-                    <PlaylistForm
-                      submitLabel={t("Create playlist")}
-                      onSubmit={async (values) => {
-                        await createPlaylist(values)
-                      }}
-                      trigger={
-                        <SidebarMenuButton tooltip={t("Create playlist")}>
-                          <Plus />
-                          <span>{t("New playlist")}</span>
-                        </SidebarMenuButton>
-                      }
-                    />
+        <SidebarContent className="scrollbar-none">
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu className="space-y-1">
+                {NAV.filter((item) => item.allows?.(user) ?? true).map((item) => (
+                  <SidebarMenuItem key={item.to}>
+                    <SidebarMenuButton
+                      tooltip={t(item.label)}
+                      isActive={item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)}
+                      onClick={closeMobile}
+                      render={<NavLink to={item.to} />}
+                    >
+                      <item.icon />
+                      <span>{t(item.label)}</span>
+                    </SidebarMenuButton>
                   </SidebarMenuItem>
-                  {playlists.map((playlist) => (
-                    <SidebarMenuItem key={playlist.id}>
-                      <SidebarMenuButton
-                        tooltip={playlist.name}
-                        isActive={pathname === `/playlists/${playlist.id}`}
-                        onClick={closeMobile}
-                        render={<NavLink to={`/playlists/${playlist.id}`} />}
-                      >
-                        <ListMusic />
-                        <span className="min-w-0 truncate">{playlist.name}</span>
-                        <ImportMark item={imports.find((item) => item.playlistId === playlist.id)} />
-                      </SidebarMenuButton>
+                ))}
+                <SidebarMenuItem>
+                  <SleepTimerMenu />
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <EqualizerMenu
+                    onOpen={() => {
+                      closeMobile()
+                      setEqualizerOpen(true)
+                    }}
+                  />
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+
+          {user ? (
+            <>
+              <div className="ps-3 pe-4 mb-2 mt-3">
+                <Separator />
+              </div>
+
+              <SidebarGroup>
+                <SidebarGroupContent>
+                  <SidebarMenu className="space-y-1">
+                    <SidebarMenuItem>
+                      <PlaylistForm
+                        submitLabel={t("Create playlist")}
+                        onSubmit={async (values) => {
+                          await createPlaylist(values)
+                        }}
+                        trigger={
+                          <SidebarMenuButton tooltip={t("Create playlist")}>
+                            <Plus />
+                            <span>{t("New playlist")}</span>
+                          </SidebarMenuButton>
+                        }
+                      />
                     </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </>
-        ) : null}
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={t("Support this project")}
-              onClick={() => {
-                closeMobile()
-                openSupport("general")
-              }}
-            >
-              <Heart />
-              <span>{t("Support this project")}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+                    {playlists.map((playlist) => (
+                      <SidebarMenuItem key={playlist.id}>
+                        <SidebarMenuButton
+                          tooltip={playlist.name}
+                          isActive={pathname === `/playlists/${playlist.id}`}
+                          onClick={closeMobile}
+                          render={<NavLink to={`/playlists/${playlist.id}`} />}
+                        >
+                          <ListMusic />
+                          <span className="min-w-0 truncate">{playlist.name}</span>
+                          <ImportMark item={imports.find((item) => item.playlistId === playlist.id)} />
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </>
+          ) : null}
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip={t("Support this project")}
+                onClick={() => {
+                  closeMobile()
+                  openSupport("general")
+                }}
+              >
+                <Heart />
+                <span>{t("Support this project")}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <EqualizerDialog open={equalizerOpen} onOpenChange={setEqualizerOpen} />
+    </>
   )
 }
