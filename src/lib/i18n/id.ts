@@ -823,4 +823,5 @@ export const id = {
   "left arrow": "panah kiri",
   "right arrow": "panah kanan",
   "Beta": "Beta",
+  "The playlist was created, but without its cover": "Playlist sudah dibuat, tapi tanpa sampulnya",
 } as const

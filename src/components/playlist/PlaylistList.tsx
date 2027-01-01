@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { cn } from "cn"
-import { ListMusic, MoreHorizontal, Play, Shuffle, Trash2 } from "lucide-react"
+import { ListMusic, MoreHorizontal, Pencil, Play, Shuffle, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { PlaylistCover } from "@/components/playlist/PlaylistCover"
+import { PlaylistForm } from "@/components/playlist/PlaylistForm"
 import { PlaylistDeleteDialog } from "@/components/playlist/PlaylistDeleteDialog"
 import { EmptyState } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
@@ -33,8 +34,11 @@ type PlaylistListProps = {
 
 export function PlaylistList({ playlists, emptyAction, layout = "grid" }: PlaylistListProps) {
   useLang()
-  const { tracksByIds } = useLibrary()
+  const { tracksByIds, updatePlaylist } = useLibrary()
   const { playTracks, shuffle, toggleShuffle } = usePlayer()
+  // kept while the dialog closes, so its contents do not change on the way out
+  const [editTarget, setEditTarget] = useState<Playlist | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Playlist | null>(null)
 
   if (playlists.length === 0) {
@@ -102,6 +106,15 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
+                      onClick={() => {
+                        setEditTarget(playlist)
+                        setEditOpen(true)
+                      }}
+                    >
+                      <Pencil />
+                      {t("Edit playlist")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
                       variant="destructive"
                       onClick={() => setDeleteTarget(playlist)}
                     >
@@ -131,6 +144,15 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
         )
       })}
 
+      {editTarget ? (
+        <PlaylistForm
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          initial={{ name: editTarget.name }}
+          hasCover={Boolean(editTarget.coverVersion)}
+          onSubmit={(values) => updatePlaylist(editTarget.id, values)}
+        />
+      ) : null}
       <PlaylistDeleteDialog
         playlist={deleteTarget}
         open={deleteTarget !== null}

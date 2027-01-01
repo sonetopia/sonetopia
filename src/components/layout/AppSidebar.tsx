@@ -88,6 +88,7 @@ export function AppSidebar() {
   // the mobile sidebar is a sheet, so it has to close itself when a link navigates
   const { setOpenMobile } = useSidebar()
   const closeMobile = () => setOpenMobile(false)
+  const [playlistFormOpen, setPlaylistFormOpen] = useState(false)
   const [equalizerOpen, setEqualizerOpen] = useState(false)
 
   return (
@@ -161,18 +162,16 @@ export function AppSidebar() {
                 <SidebarGroupContent>
                   <SidebarMenu className="space-y-1">
                     <SidebarMenuItem>
-                      <PlaylistForm
-                        submitLabel={t("Create playlist")}
-                        onSubmit={async (values) => {
-                          await createPlaylist(values)
+                      <SidebarMenuButton
+                        tooltip={t("Create playlist")}
+                        onClick={() => {
+                          closeMobile()
+                          setPlaylistFormOpen(true)
                         }}
-                        trigger={
-                          <SidebarMenuButton tooltip={t("Create playlist")}>
-                            <Plus />
-                            <span>{t("New playlist")}</span>
-                          </SidebarMenuButton>
-                        }
-                      />
+                      >
+                        <Plus />
+                        <span>{t("New playlist")}</span>
+                      </SidebarMenuButton>
                     </SidebarMenuItem>
                     {playlists.map((playlist) => (
                       <SidebarMenuItem key={playlist.id}>
@@ -212,6 +211,15 @@ export function AppSidebar() {
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>
+      {/* outside the sidebar, which closes on a phone when one of these opens */}
+      <PlaylistForm
+        open={playlistFormOpen}
+        onOpenChange={setPlaylistFormOpen}
+        submitLabel={t("Create playlist")}
+        onSubmit={async (values) => {
+          await createPlaylist(values)
+        }}
+      />
       <EqualizerDialog open={equalizerOpen} onOpenChange={setEqualizerOpen} />
     </>
   )

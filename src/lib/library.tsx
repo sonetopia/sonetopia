@@ -45,6 +45,7 @@ import {
   uploadPlaylistCover,
   type PlaylistResponse,
 } from "@/api/playlists"
+import { notify } from "@/components/ui/notification-toast"
 import { t, useLang, type Message } from "@/lib/i18n"
 
 
@@ -233,7 +234,7 @@ type LibraryValue = {
   /** Uploads (or, with null, removes) the user's own lyrics file. */
   setTrackLyricsFile: (id: string, file: File | null) => Promise<void>
   updateTrack: (id: string, input: UpdateAudioInput) => Promise<void>
-  createPlaylist: (input: { name: string }) => Promise<Playlist>
+  createPlaylist: (input: { name: string; cover?: File | null }) => Promise<Playlist>
   /** A null `cover` removes the playlist's own cover; leaving it out changes nothing. */
   updatePlaylist: (id: string, patch: { name?: string; cover?: File | null }) => Promise<void>
   deletePlaylist: (id: string) => Promise<void>
@@ -417,13 +418,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
-  const createPlaylist = useCallback<LibraryValue["createPlaylist"]>(async (input) => {
-    const created = await createPlaylistRequest(input.name.trim())
-    const playlist = toPlaylist(created, [])
-    setPlaylists((prev) => [playlist, ...prev])
-    return playlist
-  }, [])
-
   const updatePlaylist = useCallback<LibraryValue["updatePlaylist"]>(async (id, patch) => {
     if (patch.name !== undefined) {
       const updated = await updatePlaylistRequest(id, patch.name.trim())
@@ -445,6 +439,25 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       )
     }
   }, [])
+
+  const createPlaylist = useCallback<LibraryValue["createPlaylist"]>(
+    async (input) => {
+      const created = await createPlaylistRequest(input.name.trim())
+      const playlist = toPlaylist(created, [])
+      setPlaylists((prev) => [playlist, ...prev])
+      if (input.cover) {
+        // The playlist exists by now: failing here would have someone create it a second time.
+        await updatePlaylist(playlist.id, { cover: input.cover }).catch((cause: unknown) => {
+          notify.error(
+            t("The playlist was created, but without its cover"),
+            cause instanceof Error ? cause.message : undefined
+          )
+        })
+      }
+      return playlist
+    },
+    [updatePlaylist]
+  )
 
   const deletePlaylist = useCallback(async (id: string) => {
     await deletePlaylistRequest(id)

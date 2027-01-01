@@ -32,9 +32,19 @@ async function submitted(onSubmit: ReturnType<typeof vi.fn>) {
 const image = new File(["cover"], "cover.png", { type: "image/png" })
 
 describe("PlaylistForm cover", () => {
-  it("is not offered for a playlist that does not exist yet", () => {
+  it("can be chosen for a playlist that does not exist yet", async () => {
+    const onSubmit = openForm({ editing: false })
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Road trip" } })
+    choose(image)
+    expect(await submitted(onSubmit)).toEqual({ name: "Road trip", cover: image })
+  })
+
+  it("starts empty again after closing", () => {
     openForm({ editing: false })
-    expect(document.querySelector("#playlist-cover")).toBeNull()
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Road trip" } })
+    fireEvent.click(screen.getByText("Cancel"))
+    fireEvent.click(screen.getByText("Open"))
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("")
   })
 
   it("leaves the cover alone when only the name is saved", async () => {
