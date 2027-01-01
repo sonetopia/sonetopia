@@ -44,6 +44,7 @@ All of them are read at build time and end up in the browser bundle, so never pu
 | `VITE_GITHUB_REDIRECT_URI` | Must match the callback registered at GitHub: `<origin>/auth/github/callback` |
 | `VITE_LRCLIB_CLIENT` | Sent to lrclib.net as `Lrclib-Client` so it can identify the app, for example `Sonetopia (https://your-domain.example)` |
 | `VITE_VIDEO_EXPORT` | Who can export lyrics as a video: `admin` (the default) or `everyone`. Rebuild after changing it. It only hides the feature: videos are made in the browser, so the API has no part in it |
+| `VITE_PROMO_STUDIO` | `show` puts the promo studio in the sidebar for administrators; `hide` is the default. Its page, `/promo-studio`, works for them either way |
 
 The API must also know where this app lives: `CORS_ALLOWED_ORIGINS` for browser requests and `PASSWORD_RESET_URL` (`<origin>/reset-password`) for the link in the reset email.
 

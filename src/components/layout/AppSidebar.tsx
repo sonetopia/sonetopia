@@ -35,7 +35,7 @@ import { Separator } from "@/components/ui/separator"
 import { useLibrary } from "@/lib/library"
 import { usePlaylistImports } from "@/lib/playlist-imports"
 import { useAuth } from "@/lib/auth"
-import { canExportVideo } from "@/lib/features"
+import { canExportVideo, promoStudioInMenu } from "@/lib/features"
 import type { AuthUser } from "@/lib/session"
 import { useSupport } from "@/components/support/SupportDialog"
 import { t, useLang, type Message } from "@/lib/i18n"
@@ -58,7 +58,7 @@ const NAV: NavItem[] = [
     to: "/promo-studio",
     label: "Promo studio",
     icon: Megaphone,
-    allows: (user) => Boolean(user?.isAdmin),
+    allows: (user) => Boolean(user?.isAdmin) && promoStudioInMenu(),
   },
 ]
 
