@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/drawer"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { AUDIO_KINDS, formatDuration, type Track } from "@/lib/library"
+import { formatDateTime } from "@/lib/dates"
 
 const SNAP_POINTS = [0.4, 1]
 
@@ -46,13 +47,6 @@ function formatBytes(bytes?: number | null) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-function formatDateTime(value?: string | null) {
-  if (!value) return "Not set"
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })
 }
 
 export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDialogProps) {
@@ -101,8 +95,8 @@ export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDi
     { label: "Duration", value: formatDuration(detail?.duration ?? track.duration) },
     { label: "File size", value: formatBytes(detail?.fileSize) },
     { label: "Format", value: detail?.mimeType || "Not set" },
-    { label: "Added", value: formatDateTime(detail?.createdAt ?? track.addedAt) },
-    { label: "Updated", value: formatDateTime(detail?.updatedAt) },
+    { label: "Added", value: formatDateTime(detail?.createdAt ?? track.addedAt) ?? "Not set" },
+    { label: "Updated", value: formatDateTime(detail?.updatedAt) ?? "Not set" },
   ]
 
   const summary = (

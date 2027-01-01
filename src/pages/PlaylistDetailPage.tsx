@@ -37,6 +37,7 @@ import { PlaylistImportStatus } from "@/components/playlist/PlaylistImportStatus
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { formatTotalDuration, useLibrary, type Track } from "@/lib/library"
 import { usePlaylistImports } from "@/lib/playlist-imports"
+import { formatDate } from "@/lib/dates"
 
 const randomStartIndex = (length: number) => Math.floor(Math.random() * length)
 
@@ -168,7 +169,7 @@ export function PlaylistDetailPage() {
               {playlistTracks.length} tracks · {formatTotalDuration(playlistTracks)}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              Created {new Date(playlist.createdAt).toLocaleDateString("en-US")}
+              Created {formatDate(playlist.createdAt) ?? "-"}
             </p>
           </div>
         </div>

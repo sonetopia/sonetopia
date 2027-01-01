@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirmation-dialog"
 import { notify } from "@/components/ui/notification-toast"
 import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
-import { formatDate } from "@/lib/library"
+import { formatDate } from "@/lib/dates"
 import {
   deleteAllExports,
   deleteExport,
@@ -154,7 +154,7 @@ function ExportCard({ item, onDelete }: { item: SavedExport; onDelete: () => voi
           {megabytes(item.blob.size)}
         </p>
         <p className="text-xs text-muted-foreground">
-          {formatDate(new Date(item.createdAt).toISOString())}
+          {formatDate(item.createdAt)}
         </p>
       </div>
       <div className="flex gap-2">

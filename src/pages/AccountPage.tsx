@@ -22,17 +22,7 @@ import { getStorageUsage } from "@/api/auth"
 import { useAuth } from "@/lib/auth"
 import { formatBytes, type StorageUsage } from "@/lib/storage"
 import { Field, FieldLabel } from "@/components/ui/field"
-
-function formatDate(value?: string | null) {
-  if (!value) return "Unknown"
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return "Unknown"
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })
-}
+import { formatDate } from "@/lib/dates"
 
 export function AccountPage() {
   const { user, updateProfile } = useAuth()
@@ -300,7 +290,7 @@ export function AccountPage() {
                   <CalendarDays className="size-4" />
                   Member since
                 </dt>
-                <dd className="font-medium">{formatDate(user?.createdAt)}</dd>
+                <dd className="font-medium">{formatDate(user?.createdAt) ?? "Unknown"}</dd>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2 text-muted-foreground">

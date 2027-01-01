@@ -143,14 +143,6 @@ export function formatTotalDuration(tracks: Track[]) {
   return `${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min`
 }
 
-export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })
-}
-
 const AUDIO_KIND_VALUES = Object.keys(AUDIO_KINDS) as AudioKind[]
 
 function toAudioKind(type: string | null | undefined): AudioKind {
