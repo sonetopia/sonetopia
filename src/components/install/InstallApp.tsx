@@ -14,8 +14,9 @@ import {
   useInstall,
   type InstallGuide,
 } from "@/lib/install"
+import { t, useLang, type Message } from "@/lib/i18n"
 
-const GUIDES: Record<InstallGuide, { title: string; steps: string[]; note?: string }> = {
+const GUIDES: Record<InstallGuide, { title: Message; steps: Message[]; note?: Message }> = {
   ios: {
     title: "Add to Home Screen",
     steps: [
@@ -53,6 +54,7 @@ const GUIDES: Record<InstallGuide, { title: string; steps: string[]; note?: stri
  * the avatar in the app; `shape="default"` is a plain button, for beside other plain buttons.
  */
 export function InstallButton({ shape = "pill" }: { shape?: "pill" | "default" }) {
+  useLang()
   const { available } = useInstall()
   if (!available) return null
   return (
@@ -64,13 +66,15 @@ export function InstallButton({ shape = "pill" }: { shape?: "pill" | "default" }
       onClick={() => void requestInstall()}
     >
       <Download />
-      Install app
+      {/* the header of the public pages has no room for the words on a phone */}
+      <span className={shape === "default" ? "max-sm:sr-only" : undefined}>{t("Install app")}</span>
     </Button>
   )
 }
 
 /** Mounted once at the app root, so it survives whatever opened it closing. */
 export function InstallHelpDialog() {
+  useLang()
   const { helpOpen } = useInstall()
   const guide = GUIDES[installGuideFor(navigator.userAgent, navigator.maxTouchPoints) ?? "desktop"]
 
@@ -78,15 +82,15 @@ export function InstallHelpDialog() {
     <Dialog open={helpOpen} onOpenChange={setInstallHelpOpen}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>{guide.title}</DialogTitle>
-          <DialogDescription>It takes a few seconds and needs no app store.</DialogDescription>
+          <DialogTitle>{t(guide.title)}</DialogTitle>
+          <DialogDescription>{t("It takes a few seconds and needs no app store.")}</DialogDescription>
         </DialogHeader>
         <ol className="list-decimal space-y-2 pl-5 text-sm">
           {guide.steps.map((step) => (
-            <li key={step}>{step}</li>
+            <li key={step}>{t(step)}</li>
           ))}
         </ol>
-        {guide.note ? <p className="text-xs text-muted-foreground">{guide.note}</p> : null}
+        {guide.note ? <p className="text-xs text-muted-foreground">{t(guide.note)}</p> : null}
       </DialogContent>
     </Dialog>
   )

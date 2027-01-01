@@ -27,8 +27,9 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { videoExportForEveryone } from "@/lib/features"
 import { ABOUT_PAGE, HOME_TITLE } from "@/lib/page-meta"
 import { GITHUB_URL } from "@/lib/support"
+import { t, useLang, type Message } from "@/lib/i18n"
 
-const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
+const FEATURES: { icon: LucideIcon; title: Message; body: Message }[] = [
   {
     icon: Smartphone,
     title: "No built-in player? No problem",
@@ -52,7 +53,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Shuffle,
     title: "Playlists, queue, shuffle, repeat",
-    body: "Organize tracks into playlists, line up a real queue, shuffle a playlist, or repeat a single track for a focus session.",
+    body: "Organize audio into playlists, line up a real queue, shuffle a playlist, or repeat a single track for a focus session.",
   },
   {
     icon: MicVocal,
@@ -77,20 +78,20 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   },
 ]
 
-const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
+const STEPS: { icon: LucideIcon; title: Message; body: Message }[] = [
   {
     icon: HardDriveUpload,
-    title: "1. Add your audio",
+    title: "Add your audio",
     body: "Drop files from your device and tag them by type: music, podcast, audiobook, or ambience.",
   },
   {
     icon: ListMusic,
-    title: "2. Organize your library",
-    body: "Group tracks into playlists for deep work, sleep, workouts, or your morning commute.",
+    title: "Organize your library",
+    body: "Group audio into playlists for deep work, sleep, workouts, or your morning commute.",
   },
   {
     icon: Headphones,
-    title: "3. Listen anywhere",
+    title: "Listen anywhere",
     body: "Play from any device with a browser, keep it running in the background, and pick up where you left off.",
   },
 ]
@@ -101,6 +102,7 @@ type SoundEffect = {
 }
 
 export function LandingPage() {
+  useLang()
   const isMobile = useIsMobile()
   const { openSupport } = useSupport()
   const [soundEffects, setSoundEffects] = useState<SoundEffect[]>([])
@@ -109,7 +111,7 @@ export function LandingPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const primaryButton = (
     <Button size="lg" render={<Link to="/" />}>
-      Go to app
+      {t("Go to app")}
       <ArrowRight />
     </Button>
   )
@@ -183,19 +185,18 @@ export function LandingPage() {
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12">
       <section className="grid min-h-[min(680px,calc(100svh-9rem))] items-center gap-12 border-b pb-16 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
         <div className="space-y-8">
-          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">{isMobile ? "Your sound, everywhere." : "Private audio library"}</p>
-          <h1 className="font-heading max-w-3xl text-5xl -ms-1 font-semibold leading-[0.98] tracking-[-0.04em] sm:text-7xl">
-            Keep listening. Keep your space.
+          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">{isMobile ? "Your sound, everywhere." : t("Private audio library")}</p>
+          <h1 className="font-heading max-w-3xl text-balance text-5xl -ms-1 font-semibold leading-[0.98] tracking-[-0.04em] sm:text-7xl">
+            {t("Keep listening. Keep your space.")}
           </h1>
           <p className="max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
-            Sonetopia is a quiet home for the audio you already own. Add once, then listen from
-            any browser without filling your phone with copies.
+            {t("Sonetopia is a quiet home for the audio you already own. Add once, then listen from any browser without filling your phone with copies.")}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {primaryButton}
             <Button size="lg" variant="outline" onClick={() => openSupport("general")}>
               <Heart />
-              Support the project
+              {t("Support the project")}
             </Button>
             <SeatsTaken className="text-sm sm:px-2 text-muted-foreground" />
           </div>
@@ -204,10 +205,7 @@ export function LandingPage() {
         <div className="relative overflow-hidden rounded-[2rem] bg-foreground p-6 text-background sm:p-8">
           <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
           <div className="flex min-h-72 flex-col justify-between gap-10">
-            <div className="flex items-center justify-between text-xs text-background/60">
-              <span>NOW PLAYING</span>
-              <span>01 / 03</span>
-            </div>
+            <p className="text-xs text-background/60">{t("NOW PLAYING")}</p>
             <div className="space-y-5">
               <div className="flex h-20 items-end gap-1.5" aria-hidden="true">
                 {[35, 54, 42, 72, 48, 86, 60, 35, 67, 46, 78, 52, 40, 62, 30, 74, 48, 58].map(
@@ -217,8 +215,8 @@ export function LandingPage() {
                 )}
               </div>
               <div>
-                <p className="text-2xl font-medium tracking-tight">A room of your own</p>
-                <p className="mt-1 text-sm text-background/60">Your library, wherever you are</p>
+                <p className="text-2xl font-medium tracking-tight">{t("A room of your own")}</p>
+                <p className="mt-1 text-sm text-background/60">{t("Your library, wherever you are")}</p>
               </div>
             </div>
             <div className="flex items-center justify-between border-t border-background/15 pt-4 text-sm text-background/60">
@@ -228,7 +226,7 @@ export function LandingPage() {
                   <button
                     type="button"
                     className="cursor-default text-background/60 transition-colors hover:text-background"
-                    aria-label="Skip audio"
+                    aria-label={t("Skip audio")}
                     onClick={playRandomSoundEffect}
                   >
                     <SkipForward className="size-4 fill-current" />
@@ -237,7 +235,7 @@ export function LandingPage() {
                 <button
                   type="button"
                   className="cursor-default text-primary"
-                  aria-label={isSoundEffectPlaying ? "Pause audio" : "Play a random audio"}
+                  aria-label={isSoundEffectPlaying ? t("Pause audio") : t("Play a random audio")}
                   onClick={handlePlayButtonClick}
                 >
                   {isSoundEffectPlaying ? (
@@ -254,9 +252,9 @@ export function LandingPage() {
 
       <section className="grid gap-12 border-b py-20 lg:grid-cols-[0.7fr_1.3fr]">
         <div className="space-y-3 self-start lg:sticky lg:top-20">
-          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">Why Sonetopia</p>
+          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">{t("Why Sonetopia")}</p>
           <h2 className="font-heading max-w-xs text-3xl font-semibold leading-tight tracking-[-0.03em]">
-            Made for listening, not scrolling.
+            {t("Made for listening, not scrolling.")}
           </h2>
         </div>
         <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
@@ -264,9 +262,9 @@ export function LandingPage() {
             <div key={feature.title} className="space-y-3 border-t pt-4 lg:first:border-0 lg:first:pt-0 lg:nth-[2]:border-0 lg:nth-[2]:pt-0">
               <div className="flex items-center gap-3">
                 <feature.icon className="size-5 text-primary" />
-                <h3 className="font-medium">{feature.title}</h3>
+                <h3 className="font-medium">{t(feature.title)}</h3>
               </div>
-              <p className="text-sm leading-6 text-muted-foreground">{feature.body}</p>
+              <p className="text-sm leading-6 text-muted-foreground">{t(feature.body)}</p>
             </div>
           ))}
         </div>
@@ -275,20 +273,17 @@ export function LandingPage() {
       <section id="how-it-works" className="scroll-mt-20 border-b pt-20 pb-10">
         <div className="mb-10 flex items-end justify-between gap-6">
           <div className="space-y-3">
-            <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">A simple ritual</p>
-            <h2 className="font-heading text-3xl font-semibold tracking-[-0.03em]">From file to favorite.</h2>
+            <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">{t("A simple ritual")}</p>
+            <h2 className="font-heading text-3xl font-semibold tracking-[-0.03em]">{t("From file to favorite.")}</h2>
           </div>
-          <span className="hidden text-sm text-muted-foreground sm:block">Three steps, then just listening.</span>
+          <span className="hidden text-sm text-muted-foreground sm:block">{t("Three steps, then just listening.")}</span>
         </div>
         <div className="grid gap-8 sm:grid-cols-3">
           {STEPS.map((step) => (
             <div key={step.title} className="space-y-4 pt-8">
-              <div className="flex items-center justify-between">
-                <step.icon className="size-5 text-primary" />
-                <span className="font-mono text-xs text-muted-foreground">0{STEPS.indexOf(step) + 1}</span>
-              </div>
-              <p className="font-medium">{step.title.replace(/^\d+\. /, "")}</p>
-              <p className="text-sm leading-6 text-muted-foreground">{step.body}</p>
+              <step.icon className="size-5 text-primary" />
+              <p className="font-medium">{t(step.title)}</p>
+              <p className="text-sm leading-6 text-muted-foreground">{t(step.body)}</p>
             </div>
           ))}
         </div>
@@ -296,16 +291,14 @@ export function LandingPage() {
 
       <section className="grid gap-8 border-t py-20 lg:grid-cols-[0.7fr_1.3fr]">
         <div className="space-y-3">
-          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">Open source</p>
+          <p className="text-xs font-medium uppercase tracking-[0.24em] text-primary">{t("Open source")}</p>
           <h2 className="font-heading max-w-xs text-3xl font-semibold leading-tight tracking-[-0.03em]">
-            Built in the open.
+            {t("Built in the open.")}
           </h2>
         </div>
         <div className="space-y-6">
           <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-            Sonetopia is made by one person, and the server costs money every month. If it has been
-            useful, you can chip in, or help with the code: a star, a bug report or a pull request on
-            GitHub all count.
+            {t("Sonetopia is made by one person, and the server costs money every month. If it has been useful, you can chip in, or help with the code: a star, a bug report or a pull request on GitHub all count.")}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -313,7 +306,7 @@ export function LandingPage() {
               render={<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" />}
             >
               <GithubMark className="size-4" />
-              View on GitHub
+              {t("View on GitHub")}
             </Button>
           </div>
         </div>

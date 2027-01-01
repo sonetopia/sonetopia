@@ -23,6 +23,7 @@ import { PlaylistDeleteDialog } from "@/components/playlist/PlaylistDeleteDialog
 import { EmptyState } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { formatTotalDuration, useLibrary, type Playlist } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 
 type PlaylistListProps = {
   playlists: Playlist[]
@@ -31,6 +32,7 @@ type PlaylistListProps = {
 }
 
 export function PlaylistList({ playlists, emptyAction, layout = "grid" }: PlaylistListProps) {
+  useLang()
   const { tracksByIds } = useLibrary()
   const { playTracks, shuffle, toggleShuffle } = usePlayer()
   const [deleteTarget, setDeleteTarget] = useState<Playlist | null>(null)
@@ -39,8 +41,8 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
     return (
       <EmptyState
         icon={ListMusic}
-        title="No playlists yet"
-        description="Group audio by mood or activity."
+        title={t("No playlists yet")}
+        description={t("Group audio by mood or activity.")}
         action={emptyAction}
       />
     )
@@ -74,7 +76,7 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
                         variant="secondary"
                         size="icon-sm"
                         className="bg-background/70 backdrop-blur-sm hover:bg-background"
-                        aria-label={`Actions for playlist ${playlist.name}`}
+                        aria-label={t("Actions for playlist {name}", { name: playlist.name })}
                       />
                     }
                   >
@@ -86,7 +88,7 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
                       onClick={() => playTracks(tracks, 0)}
                     >
                       <Play />
-                      Play
+                      {t("Play")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={tracks.length === 0}
@@ -96,7 +98,7 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
                       }}
                     >
                       <Shuffle />
-                      Shuffle
+                      {t("Shuffle")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -104,7 +106,7 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
                       onClick={() => setDeleteTarget(playlist)}
                     >
                       <Trash2 />
-                      Delete playlist
+                      {t("Delete playlist")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -122,7 +124,7 @@ export function PlaylistList({ playlists, emptyAction, layout = "grid" }: Playli
                 </Link>
               </CardTitle>
               <CardDescription className="w-full min-w-0 truncate">
-                {tracks.length} tracks · {formatTotalDuration(tracks)}
+                {t("{count} audio", { count: tracks.length })} · {formatTotalDuration(tracks)}
               </CardDescription>
             </CardFooter>
           </Card>

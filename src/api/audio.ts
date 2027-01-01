@@ -1,4 +1,5 @@
 import { mediaUrl, request } from "@/api/client"
+import { t } from "@/lib/i18n"
 
 export type AudioResponse = {
   id: string
@@ -124,19 +125,19 @@ export async function listAudio() {
 
 export async function getAudio(id: string) {
   const data = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}`)
-  if (!data) throw new Error(`Audio ${id} not found`)
+  if (!data) throw new Error(t("Audio {id} not found", { id }))
   return data
 }
 
 export async function getAudioCover(id: string) {
   const data = await request<AudioCoverResponse>(`/audio/${encodeURIComponent(id)}/cover`)
-  if (!data) throw new Error(`Cover for ${id} not found`)
+  if (!data) throw new Error(t("Cover for {id} not found", { id }))
   return data
 }
 
 export async function createAudio(input: CreateAudioInput) {
   const created = await request<AudioResponse>("/audio", { method: "POST", body: toFormData(input) })
-  if (!created) throw new Error("Upload failed")
+  if (!created) throw new Error(t("Upload failed"))
   return created
 }
 
@@ -146,7 +147,7 @@ export async function fetchAudioByUrl(url: string, withThumbnail: boolean) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url, with_thumbnail: withThumbnail }),
   })
-  if (!fetched) throw new Error("Could not fetch audio from that URL")
+  if (!fetched) throw new Error(t("Could not fetch audio from that URL"))
   return fetched
 }
 
@@ -175,7 +176,7 @@ export async function createAudioFromTemp(input: CreateAudioFromTempInput) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   })
-  if (!created) throw new Error("Could not save the fetched audio")
+  if (!created) throw new Error(t("Could not save the fetched audio"))
   return created
 }
 
@@ -184,7 +185,7 @@ export async function updateAudio(id: string, input: UpdateAudioInput) {
     method: "PUT",
     body: toFormData(input),
   })
-  if (!updated) throw new Error("Update failed")
+  if (!updated) throw new Error(t("Update failed"))
   return updated
 }
 
@@ -199,7 +200,7 @@ export async function updateAudioLyrics(id: string, input: AudioLyricsInput) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   })
-  if (!updated) throw new Error("Could not save the lyrics choice")
+  if (!updated) throw new Error(t("Could not save the lyrics choice"))
   return updated
 }
 
@@ -207,7 +208,7 @@ export async function deleteAudioCover(id: string) {
   const updated = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}/cover`, {
     method: "DELETE",
   })
-  if (!updated) throw new Error("Could not remove the cover")
+  if (!updated) throw new Error(t("Could not remove the cover"))
   return updated
 }
 
@@ -218,7 +219,7 @@ export async function uploadAudioLyricsFile(id: string, file: File) {
     method: "PUT",
     body: form,
   })
-  if (!updated) throw new Error("Could not save the lyrics file")
+  if (!updated) throw new Error(t("Could not save the lyrics file"))
   return updated
 }
 
@@ -226,7 +227,7 @@ export async function deleteAudioLyricsFile(id: string) {
   const updated = await request<AudioResponse>(`/audio/${encodeURIComponent(id)}/lyrics-file`, {
     method: "DELETE",
   })
-  if (!updated) throw new Error("Could not remove the lyrics file")
+  if (!updated) throw new Error(t("Could not remove the lyrics file"))
   return updated
 }
 
@@ -234,7 +235,7 @@ export type AudioLyricsFile = { content: string; version: number | null }
 
 export async function getAudioLyricsFile(id: string) {
   const data = await request<AudioLyricsFile>(`/audio/${encodeURIComponent(id)}/lyrics-file`)
-  if (!data) throw new Error("Lyrics file not found")
+  if (!data) throw new Error(t("Lyrics file not found"))
   return data
 }
 

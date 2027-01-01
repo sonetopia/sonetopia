@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n"
+
 /** Longest timer the dialog accepts. */
 export const MAX_SLEEP_MINUTES = 24 * 60
 
@@ -33,11 +35,13 @@ export function clockInputValue(now: Date, offsetMinutes: number): string {
 /** "1 hr 5 min", "45 min", "less than a minute". */
 export function describeMinutes(minutes: number): string {
   const total = Math.round(minutes)
-  if (total < 1) return "less than a minute"
+  if (total < 1) return t("less than a minute")
   const hours = Math.floor(total / 60)
   const rest = total % 60
-  if (hours === 0) return `${rest} min`
-  return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`
+  if (hours === 0) return t("{count} min", { count: rest })
+  return rest === 0
+    ? t("{hours} hr", { hours })
+    : t("{hours} hr {minutes} min", { hours, minutes: rest })
 }
 
 /** "23:30", in the user's locale. */

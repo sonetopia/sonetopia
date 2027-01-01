@@ -17,12 +17,14 @@ import {
   SUPPORT_OPEN_SOURCE,
   type SupportReason,
 } from "@/lib/support"
+import { t, useLang } from "@/lib/i18n"
 
 type SupportValue = { openSupport: (reason?: SupportReason) => void }
 
 const SupportContext = createContext<SupportValue | null>(null)
 
 export function SupportDialogProvider({ children }: { children: ReactNode }) {
+  useLang()
   const [reason, setReason] = useState<SupportReason | null>(null)
 
   const value = useMemo<SupportValue>(() => ({ openSupport: (next = "general") => setReason(next) }), [])
@@ -45,13 +47,13 @@ export function SupportDialogProvider({ children }: { children: ReactNode }) {
             <span className="mb-1 grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
               <Heart className="size-5" />
             </span>
-            <DialogTitle>{copy.title}</DialogTitle>
-            <DialogDescription className="sr-only">Ways to support Sonetopia</DialogDescription>
+            <DialogTitle>{t(copy.title)}</DialogTitle>
+            <DialogDescription className="sr-only">{t("Ways to support Sonetopia")}</DialogDescription>
           </DialogHeader>
           <div className="scrollbar-none -mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
             <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
               {copy.body.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
+                <p key={paragraph}>{t(paragraph)}</p>
               ))}
             </div>
             <ul className="flex flex-col gap-2 mb-1">
@@ -64,7 +66,7 @@ export function SupportDialogProvider({ children }: { children: ReactNode }) {
                   >
                     <span className="flex flex-col items-start text-left">
                       <span className="font-medium">{link.label}</span>
-                      <span className="text-xs font-normal text-muted-foreground">{link.hint}</span>
+                      <span className="text-xs font-normal text-muted-foreground">{t(link.hint)}</span>
                     </span>
                     <ExternalLink />
                   </Button>
@@ -72,7 +74,7 @@ export function SupportDialogProvider({ children }: { children: ReactNode }) {
               ))}
             </ul>
             <div className="space-y-3 border-t pt-3">
-              <p className="text-sm leading-relaxed text-muted-foreground">{SUPPORT_OPEN_SOURCE.text}</p>
+              <p className="text-sm leading-relaxed text-muted-foreground">{t(SUPPORT_OPEN_SOURCE.text)}</p>
               <Button
                 variant="outline"
                 className="h-auto w-full justify-between px-3 py-2.5"
@@ -81,9 +83,9 @@ export function SupportDialogProvider({ children }: { children: ReactNode }) {
                 <span className="flex items-center gap-3 text-left">
                   <GithubMark className="size-5 shrink-0" />
                   <span className="flex flex-col items-start">
-                    <span className="font-medium">{SUPPORT_OPEN_SOURCE.label}</span>
+                    <span className="font-medium">{t(SUPPORT_OPEN_SOURCE.label)}</span>
                     <span className="text-xs font-normal text-muted-foreground">
-                      {SUPPORT_OPEN_SOURCE.hint}
+                      {t(SUPPORT_OPEN_SOURCE.hint)}
                     </span>
                   </span>
                 </span>
@@ -93,7 +95,7 @@ export function SupportDialogProvider({ children }: { children: ReactNode }) {
           </div>
           <DialogFooter className="shrink-0">
             <Button onClick={() => setReason(null)}>
-              Maybe later
+              {t("Maybe later")}
             </Button>
           </DialogFooter>
         </DialogContent>

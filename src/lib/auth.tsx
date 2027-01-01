@@ -27,6 +27,7 @@ import {
   UNAUTHORIZED_EVENT,
   type AuthUser,
 } from "@/lib/session"
+import { t, useLang } from "@/lib/i18n"
 
 export type User = AuthUser
 
@@ -57,10 +58,11 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const AuthContext = createContext<AuthValue | null>(null)
 
 function errorMessage(cause: unknown) {
-  return cause instanceof Error ? cause.message : "Something went wrong. Please try again."
+  return cause instanceof Error ? cause.message : t("Something went wrong. Please try again.")
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  useLang()
   const [user, setUser] = useState<User | undefined>(() => getStoredSession()?.user)
   const [loading, setLoading] = useState(() => Boolean(getStoredSession()))
 
@@ -118,19 +120,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const username = input.username.trim()
       const email = input.email.trim().toLowerCase()
 
-      if (!name) return { ok: false, error: "Please enter your name." }
+      if (!name) return { ok: false, error: t("Please enter your name.") }
       if (name.length > 100)
-        return { ok: false, error: "Name must be at most 100 characters." }
+        return { ok: false, error: t("Name must be at most 100 characters.") }
       if (username.length < 3 || username.length > 50)
-        return { ok: false, error: "Username must be between 3 and 50 characters." }
+        return { ok: false, error: t("Username must be between 3 and 50 characters.") }
       if (!EMAIL_PATTERN.test(email))
-        return { ok: false, error: "Please enter a valid email address." }
+        return { ok: false, error: t("Please enter a valid email address.") }
       if (input.password.length < 6)
-        return { ok: false, error: "Password must be at least 6 characters." }
+        return { ok: false, error: t("Password must be at least 6 characters.") }
       if (input.password.length > 100)
-        return { ok: false, error: "Password must be at most 100 characters." }
+        return { ok: false, error: t("Password must be at most 100 characters.") }
       if (input.password !== input.confirmPassword)
-        return { ok: false, error: "Passwords do not match." }
+        return { ok: false, error: t("Passwords do not match.") }
 
       try {
         const auth = await registerRequest({ name, username, email, password: input.password })
@@ -149,8 +151,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback<AuthValue["signIn"]>(
     async (input) => {
       const username = input.username.trim()
-      if (!username) return { ok: false, error: "Please enter your username or email." }
-      if (!input.password) return { ok: false, error: "Please enter your password." }
+      if (!username) return { ok: false, error: t("Please enter your username or email.") }
+      if (!input.password) return { ok: false, error: t("Please enter your password.") }
 
       try {
         const auth = await loginRequest({ username, password: input.password })
@@ -170,17 +172,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const name = input.name.trim()
     const username = input.username.trim()
 
-    if (!name) return { ok: false, error: "Please enter your name." }
+    if (!name) return { ok: false, error: t("Please enter your name.") }
     if (name.length > 100)
-      return { ok: false, error: "Name must be at most 100 characters." }
+      return { ok: false, error: t("Name must be at most 100 characters.") }
     if (username.length < 3 || username.length > 50)
-      return { ok: false, error: "Username must be between 3 and 50 characters." }
+      return { ok: false, error: t("Username must be between 3 and 50 characters.") }
     if (input.password && (!input.currentPassword || !input.currentPassword.trim()))
-      return { ok: false, error: "Enter your current password to set a new password." }
+      return { ok: false, error: t("Enter your current password to set a new password.") }
     if (input.password && input.password.length < 6)
-      return { ok: false, error: "Password must be at least 6 characters." }
+      return { ok: false, error: t("Password must be at least 6 characters.") }
     if (input.password && input.password.length > 100)
-      return { ok: false, error: "Password must be at most 100 characters." }
+      return { ok: false, error: t("Password must be at most 100 characters.") }
 
     try {
       const updated = await updateCurrentUserRequest({
@@ -200,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = useCallback<AuthValue["signInWithGoogle"]>(async (idToken) => {
     const token = idToken.trim()
-    if (!token) return { ok: false, error: "Google did not return a sign-in token." }
+    if (!token) return { ok: false, error: t("Google did not return a sign-in token.") }
 
     try {
       const auth = await loginWithGoogleRequest({ idToken: token })
@@ -217,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGithub = useCallback<AuthValue["signInWithGithub"]>(async (code) => {
     const authorizationCode = code.trim()
     if (!authorizationCode) {
-      return { ok: false, error: "GitHub did not return an authorization code." }
+      return { ok: false, error: t("GitHub did not return an authorization code.") }
     }
 
     try {
@@ -235,7 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resendVerification = useCallback<AuthValue["resendVerification"]>(async (email) => {
     const normalized = email.trim().toLowerCase()
     if (!EMAIL_PATTERN.test(normalized)) {
-      return { ok: false, error: "Please enter a valid email address." }
+      return { ok: false, error: t("Please enter a valid email address.") }
     }
 
     try {

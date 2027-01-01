@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth"
 import { canExportVideo } from "@/lib/features"
 import { MAX_CARD_LINES } from "@/lib/lyric-card"
 import { activeLineIndex, type LyricsState } from "@/lib/lyrics"
+import { t, useLang } from "@/lib/i18n"
 
 const ExportVideoDialog = lazy(() =>
   import("@/components/player/ExportVideoDialog").then((m) => ({ default: m.ExportVideoDialog }))
@@ -26,11 +27,11 @@ const ExportVideoDialog = lazy(() =>
 
 /** Why something in the menu cannot be picked; null when everything can. */
 function menuNote(state: LyricsState, withVideo: boolean) {
-  if (state.status === "error") return "Could not load lyrics"
-  if (state.status !== "ready") return "Looking for lyrics…"
-  if (!state.lyrics) return "No lyrics for this song"
-  if (state.lyrics.kind === "instrumental") return "This track is instrumental"
-  if (state.lyrics.kind === "plain" && withVideo) return "A video needs synced lyrics"
+  if (state.status === "error") return t("Could not load lyrics")
+  if (state.status !== "ready") return t("Looking for lyrics…")
+  if (!state.lyrics) return t("No lyrics for this song")
+  if (state.lyrics.kind === "instrumental") return t("This track is instrumental")
+  if (state.lyrics.kind === "plain" && withVideo) return t("A video needs synced lyrics")
   return null
 }
 
@@ -64,6 +65,7 @@ export function ShareButton({
   /** For the player bar, where every other control is an icon too. */
   iconOnly?: boolean
 }) {
+  useLang()
   const { current, isPlaying, position, duration, toggle } = usePlayer()
   const { user } = useAuth()
   const withVideo = canExportVideo(user)
@@ -109,13 +111,13 @@ export function ShareButton({
         <DropdownMenuTrigger
           render={
             iconOnly ? (
-              <Button variant="ghost" size="icon-lg" aria-label="Share">
+              <Button variant="ghost" size="icon-lg" aria-label={t("Share")}>
                 <Share className="size-5" />
               </Button>
             ) : (
               <Button variant="ghost" size="sm">
                 <Share className="size-4" />
-                Share
+                {t("Share")}
               </Button>
             )
           }
@@ -127,7 +129,7 @@ export function ShareButton({
               <Image />
               <ShareKind
                 name="Lyrics image"
-                about={`Up to ${MAX_CARD_LINES} lines with the cover`}
+                about={t("Up to {count} lines with the cover", { count: MAX_CARD_LINES })}
               />
             </DropdownMenuItem>
             {withVideo ? (
@@ -135,7 +137,7 @@ export function ShareButton({
                 <Clapperboard />
                 <ShareKind
                   name="Lyrics video"
-                  about={`Theme: ${ANIMATED_THEMES.find((item) => item.id === theme)?.label}`}
+                  about={t("Theme: {theme}", { theme: ANIMATED_THEMES.find((item) => item.id === theme)?.label ?? "" })}
                 />
               </DropdownMenuItem>
             ) : null}
@@ -145,7 +147,7 @@ export function ShareButton({
               <DropdownMenuSeparator />
               <DropdownMenuItem closeOnClick={false} onClick={onRetry}>
                 <RotateCw />
-                Try again
+                {t("Try again")}
               </DropdownMenuItem>
             </>
           ) : lyricsState.status === "ready" && note ? (
@@ -153,7 +155,7 @@ export function ShareButton({
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setPickerOpen(true)}>
                 <Search />
-                {words ? "Search synced lyrics" : "Search lyrics"}
+                {words ? t("Search synced lyrics") : t("Search lyrics")}
               </DropdownMenuItem>
             </>
           ) : null}

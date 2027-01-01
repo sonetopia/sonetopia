@@ -20,6 +20,7 @@ import { SearchResults } from "@/components/upload/SearchResults"
 import { useAudioSearch } from "@/lib/audio-search"
 import { friendlyImportError } from "@/lib/fetch-errors"
 import { saveImportTime, usualImportTime } from "@/lib/import-times"
+import { t, tNodes, useLang } from "@/lib/i18n"
 
 const URL_LIKE = /^https?:\/\//i
 const TOAST_LABEL_MAX = 48
@@ -29,9 +30,9 @@ function urlError(value: string) {
     const url = new URL(value)
     return url.protocol === "http:" || url.protocol === "https:"
       ? null
-      : "Only HTTP and HTTPS URLs are supported."
+      : t("Only HTTP and HTTPS URLs are supported.")
   } catch {
-    return "Enter a valid URL."
+    return t("Enter a valid URL.")
   }
 }
 
@@ -50,6 +51,7 @@ function shortLink(value: string) {
 }
 
 export function OnlineImport() {
+  useLang()
   const { addFetchedUpload } = useLibrary()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -112,7 +114,7 @@ export function OnlineImport() {
       if (quotaError) throw new Error(quotaError)
     }
 
-    const title = audio.title?.trim() || fallbackTitle?.trim() || "Untitled"
+    const title = audio.title?.trim() || fallbackTitle?.trim() || t("Untitled")
     const audioId = await addFetchedUpload({
       tempId: audio.tempId,
       title,
@@ -138,21 +140,21 @@ export function OnlineImport() {
     notify
       .promise(importToLibrary(url, fallbackTitle), {
         loading: {
-          title: "Adding to your library…",
+          title: t("Adding to your library…"),
           description: label,
           usualTime: usualImportTime(),
         },
         success: ({ audioId, title }) => ({
-          title: "Added to your library",
+          title: t("Added to your library"),
           description: ellipsize(title),
           action: {
-            children: "View",
+            children: t("View"),
             onClick: () => navigate(`/library?audio=${encodeURIComponent(audioId)}`),
           },
         }),
         error: (cause) => ({
           title: friendlyImportError(
-            cause instanceof Error ? cause.message : "Could not import from the provided URL"
+            cause instanceof Error ? cause.message : t("Could not import from the provided URL")
           ),
           description: label,
         }),
@@ -165,7 +167,7 @@ export function OnlineImport() {
 
   async function openPlaylist(url: string) {
     if (running) {
-      notify.error("Another playlist is still being imported")
+      notify.error(t("Another playlist is still being imported"))
       return
     }
     setReadingPlaylist(true)
@@ -176,7 +178,7 @@ export function OnlineImport() {
       ])
       setPlaylist({ preview, usage })
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not read that playlist")
+      notify.error(cause instanceof Error ? cause.message : t("Could not read that playlist"))
     } finally {
       setReadingPlaylist(false)
     }
@@ -191,7 +193,7 @@ export function OnlineImport() {
       setInput("")
       navigate(`/playlists/${encodeURIComponent(started.playlistId)}`)
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not start the import")
+      notify.error(cause instanceof Error ? cause.message : t("Could not start the import"))
     }
   }
 
@@ -212,18 +214,20 @@ export function OnlineImport() {
     <section className="rounded-xl border bg-card">
       <form className="flex flex-col gap-3 p-4" onSubmit={handleSubmit}>
         <div className="flex flex-col gap-1">
-          <p className="text-sm font-medium">Search or paste a link</p>
+          <p className="text-sm font-medium">{t("Search or paste a link")}</p>
           <p className="text-xs text-muted-foreground">
-            Find a song by name, or paste a link to a song or a YouTube or Spotify playlist. Powered by{" "}
-            <a
-              href="https://github.com/yt-dlp/yt-dlp"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-foreground underline hover:no-underline"
-            >
-              yt-dlp
-            </a>
-            ; some sites may not be supported.
+            {tNodes("Find a song by name, or paste a link to a song or a YouTube or Spotify playlist. Powered by {tool}; some sites may not be supported.", {
+              tool: (
+                <a
+                  href="https://github.com/yt-dlp/yt-dlp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-foreground underline hover:no-underline"
+                >
+                  yt-dlp
+                </a>
+              ),
+            })}
           </p>
         </div>
 
@@ -242,8 +246,8 @@ export function OnlineImport() {
               autoCorrect="off"
               spellCheck={false}
               maxLength={2048}
-              aria-label="Search for audio or paste a link"
-              placeholder="Song, artist, or https://…"
+              aria-label={t("Search for audio or paste a link")}
+              placeholder={t("Song, artist, or https://…")}
               value={input}
               className="pr-9 pl-9"
               onChange={(event) => setInput(event.target.value)}
@@ -251,7 +255,7 @@ export function OnlineImport() {
             {input ? (
               <button
                 type="button"
-                aria-label="Clear"
+                aria-label={t("Clear")}
                 onClick={clearInput}
                 className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               >
@@ -277,12 +281,12 @@ export function OnlineImport() {
               <Search />
             )}
             {isPlaylist
-              ? "Choose songs"
+              ? t("Choose songs")
               : isLink
-                ? "Add to library"
+                ? t("Add to library")
                 : searchState.status === "loading"
-                  ? "Searching..."
-                  : "Search"}
+                  ? t("Searching...")
+                  : t("Search")}
           </Button>
         </div>
 
@@ -293,7 +297,7 @@ export function OnlineImport() {
             onCheckedChange={(checked) => setWithThumbnail(checked === true)}
           />
           <FieldLabel htmlFor="online-import-thumbnail" className="font-normal">
-            Use thumbnail as cover
+            {t("Use thumbnail as cover")}
           </FieldLabel>
         </Field>
       </form>

@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth"
 import { isGithubOAuthConfigured, startGithubOAuth } from "@/lib/github-oauth"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { GithubMark } from "@/components/shared/GithubMark"
+import { t, tNodes, useLang } from "@/lib/i18n"
 
 export type AuthMode = "sign-in" | "sign-up"
 
@@ -33,7 +34,7 @@ function AppleMark() {
 }
 
 function cooldownFromError(message: string) {
-  const match = message.match(/wait\s+(\d+)\s+seconds?/i)
+  const match = message.match(/(?:wait|tunggu)\s+(\d+)\s+(?:second|detik)/i)
   return match ? Number(match[1]) : 0
 }
 
@@ -50,6 +51,7 @@ export function AuthForm({
   onSuccess,
   onVerificationChange,
 }: AuthFormProps) {
+  useLang()
   const { signIn, signUp, signInWithGoogle, resendVerification } = useAuth()
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim()
   const githubConfigured = isGithubOAuthConfigured()
@@ -117,7 +119,7 @@ export function AuthForm({
       setForgot({ ...forgot, sent: true, sending: false })
       setForgotCooldown(RESEND_COOLDOWN_SECONDS)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not send the reset email"
+      const message = cause instanceof Error ? cause.message : t("Could not send the reset email")
       const wait = cooldownFromError(message)
       if (wait > 0) setForgotCooldown(wait)
       notify.error(message)
@@ -139,7 +141,7 @@ export function AuthForm({
       }
 
       setCooldown(RESEND_COOLDOWN_SECONDS)
-      notify.success("Verification email sent.", "Check your inbox for the new link.")
+      notify.success(t("Verification email sent."), t("Check your inbox for the new link."))
     } finally {
       setResending(false)
     }
@@ -172,14 +174,14 @@ export function AuthForm({
 
   function handleGithubSignIn() {
     if (!githubConfigured) {
-      notify.error("GitHub sign-in is not configured.")
+      notify.error(t("GitHub sign-in is not configured."))
       return
     }
 
     try {
       startGithubOAuth()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not start GitHub sign-in.")
+      notify.error(cause instanceof Error ? cause.message : t("Could not start GitHub sign-in."))
     }
   }
 
@@ -195,16 +197,14 @@ export function AuthForm({
           <span className="mb-2 grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
             {forgot.sent ? <MailCheck className="size-5" /> : <KeyRound className="size-5" />}
           </span>
-          <CardTitle>{forgot.sent ? "Check your inbox" : "Forgot your password?"}</CardTitle>
+          <CardTitle>{forgot.sent ? t("Check your inbox") : t("Forgot your password?")}</CardTitle>
           <CardDescription>
             {forgot.sent ? (
-              <>
-                If an account uses{" "}
-                <span className="break-all font-medium text-foreground">{forgot.email.trim()}</span>, a
-                link to choose a new password is on its way. It works for one hour.
-              </>
+              tNodes("If an account uses {email}, a link to choose a new password is on its way. It works for one hour.", {
+                email: <span className="break-all font-medium text-foreground">{forgot.email.trim()}</span>,
+              })
             ) : (
-              "Enter the email of your account and we will send you a link to choose a new password."
+              t("Enter the email of your account and we will send you a link to choose a new password.")
             )}
           </CardDescription>
         </CardHeader>
@@ -212,7 +212,7 @@ export function AuthForm({
           <form className="flex flex-col gap-3" onSubmit={handleForgot}>
             {forgot.sent ? null : (
               <Field>
-                <FieldLabel htmlFor="auth-forgot-email">Email</FieldLabel>
+                <FieldLabel htmlFor="auth-forgot-email">{t("Email")}</FieldLabel>
                 <Input
                   id="auth-forgot-email"
                   type="email"
@@ -231,15 +231,15 @@ export function AuthForm({
               disabled={forgot.sending || forgotCooldown > 0}
             >
               {forgot.sending
-                ? "Sending..."
+                ? t("Sending...")
                 : forgotCooldown > 0
-                  ? `${forgot.sent ? "Send again" : "Try again"} in ${forgotCooldown}s`
+                  ? t(forgot.sent ? "Send again in {seconds}s" : "Try again in {seconds}s", { seconds: forgotCooldown })
                   : forgot.sent
-                    ? "Send again"
-                    : "Send reset link"}
+                    ? t("Send again")
+                    : t("Send reset link")}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setForgot(null)}>
-              Back to sign in
+              {t("Back to sign in")}
             </Button>
           </form>
         </CardContent>
@@ -254,11 +254,11 @@ export function AuthForm({
           <span className="mb-2 grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
             <MailCheck className="size-5" />
           </span>
-          <CardTitle>Verify your email</CardTitle>
+          <CardTitle>{t("Verify your email")}</CardTitle>
           <CardDescription>
-            We sent a verification link to{" "}
-            <span className="break-all font-medium text-foreground">{verification.email}</span>. Open it,
-            then sign in to start using Sonetopia.
+            {tNodes("We sent a verification link to {email}. Open it, then sign in to start using Sonetopia.", {
+              email: <span className="break-all font-medium text-foreground">{verification.email}</span>,
+            })}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2 px-1">
@@ -270,10 +270,10 @@ export function AuthForm({
             onClick={handleResend}
           >
             {resending
-              ? "Sending..."
+              ? t("Sending...")
               : cooldown > 0
-                ? `Resend available in ${cooldown}s`
-                : "Resend verification email"}
+                ? t("Resend available in {seconds}s", { seconds: cooldown })
+                : t("Resend verification email")}
           </Button>
           <Button
             type="button"
@@ -284,7 +284,7 @@ export function AuthForm({
               onModeChange("sign-in")
             }}
           >
-            Back to sign in
+            {t("Back to sign in")}
           </Button>
         </CardContent>
       </Card>
@@ -309,11 +309,11 @@ export function AuthForm({
     >
       <div className={isSignUp ? "flex min-w-0 flex-col p-5 sm:p-6" : "contents"}>
       <CardHeader className={isSignUp ? "px-0 pt-0" : "px-1"}>
-        <CardTitle>{isSignUp ? "Create your library" : "Welcome back"}</CardTitle>
+        <CardTitle>{isSignUp ? t("Create your library") : t("Welcome back")}</CardTitle>
         <CardDescription>
           {isSignUp
-            ? "One account for your own audio. Nothing is public, ever."
-            : "Sign in to reach your library, playlists, and queue."}
+            ? t("One account for your own audio. Nothing is public, ever.")
+            : t("Sign in to reach your library, playlists, and queue.")}
         </CardDescription>
       </CardHeader>
       <CardContent className={isSignUp ? "px-0 pt-5" : "px-1"}>
@@ -335,7 +335,7 @@ export function AuthForm({
               >
                 <GithubMark />
                 <div className="flex w-full justify-center">
-                  Continue with GitHub
+                  {t("Continue with GitHub")}
                 </div>
               </Button>
             </div>
@@ -361,18 +361,18 @@ export function AuthForm({
                   >
                     <AppleMark />
                     <div className="flex w-full justify-center">
-                      Continue with Apple
+                      {t("Continue with Apple")}
                     </div>
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent className="data-open:animate-none data-closed:animate-none">
-                  Apple sign-in is coming soon.
+                  {t("Apple sign-in is coming soon.")}
                 </TooltipContent>
               </Tooltip>
             </div>
             <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-muted-foreground mt-5">
               <span className="h-px flex-1 bg-border" />
-              or
+              {t("or")}
               <span className="h-px flex-1 bg-border" />
             </div>
           </div>
@@ -383,12 +383,12 @@ export function AuthForm({
         >
           {isSignUp ? (
             <Field className="sm:col-span-2">
-              <FieldLabel htmlFor="auth-name">Name</FieldLabel>
+              <FieldLabel htmlFor="auth-name">{t("Name")}</FieldLabel>
               <Input
                 id="auth-name"
                 value={values.name}
                 autoComplete="name"
-                placeholder="Your name"
+                placeholder={t("Your name")}
                 required
                 maxLength={100}
                 onChange={(event) =>
@@ -400,13 +400,13 @@ export function AuthForm({
 
           <Field>
             <FieldLabel htmlFor="auth-username">
-              {isSignUp ? "Username" : "Username or email"}
+              {isSignUp ? t("Username") : t("Username or email")}
             </FieldLabel>
             <Input
               id="auth-username"
               value={values.username}
               autoComplete="username"
-              placeholder={isSignUp ? "Your username" : "Username or email"}
+              placeholder={isSignUp ? t("Your username") : t("Username or email")}
               required
               minLength={isSignUp ? 3 : undefined}
               maxLength={isSignUp ? 50 : 254}
@@ -418,7 +418,7 @@ export function AuthForm({
 
           {isSignUp ? (
             <Field>
-              <FieldLabel htmlFor="auth-email">Email</FieldLabel>
+              <FieldLabel htmlFor="auth-email">{t("Email")}</FieldLabel>
               <Input
                 id="auth-email"
                 type="email"
@@ -434,13 +434,13 @@ export function AuthForm({
           ) : null}
 
           <Field>
-            <FieldLabel htmlFor="auth-password">Password</FieldLabel>
+            <FieldLabel htmlFor="auth-password">{t("Password")}</FieldLabel>
             <Input
               id="auth-password"
               type="password"
               value={values.password}
               autoComplete={isSignUp ? "new-password" : "current-password"}
-              placeholder={isSignUp ? "At least 6 characters" : "Your password"}
+              placeholder={isSignUp ? t("At least 6 characters") : t("Your password")}
               required
               minLength={isSignUp ? 6 : undefined}
               maxLength={isSignUp ? 100 : undefined}
@@ -456,19 +456,19 @@ export function AuthForm({
               className="-mt-1 self-end text-xs font-medium text-primary hover:underline"
               onClick={() => setForgot({ email: "", sent: false, sending: false })}
             >
-              Forgot password?
+              {t("Forgot password?")}
             </button>
           ) : null}
 
           {isSignUp ? (
             <Field>
-              <FieldLabel htmlFor="auth-confirm">Confirm password</FieldLabel>
+              <FieldLabel htmlFor="auth-confirm">{t("Confirm password")}</FieldLabel>
               <Input
                 id="auth-confirm"
                 type="password"
                 value={values.confirmPassword}
                 autoComplete="new-password"
-                placeholder="Repeat your password"
+                placeholder={t("Repeat your password")}
                 required
                 minLength={6}
                 maxLength={100}
@@ -486,11 +486,11 @@ export function AuthForm({
           >
             {submitting
               ? isSignUp
-                ? "Creating account..."
-                : "Signing in..."
+                ? t("Creating account...")
+                : t("Signing in...")
               : isSignUp
-                ? "Create account"
-                : "Sign in"}
+                ? t("Create account")
+                : t("Sign in")}
           </Button>
         </form>
       </CardContent>
@@ -502,13 +502,13 @@ export function AuthForm({
         }
       >
         <span>
-          {isSignUp ? "Already have an account?" : "New to Sonetopia?"}{" "}
+          {isSignUp ? t("Already have an account?") : t("New to Sonetopia?")}{" "}
           <button
             type="button"
             className="font-medium text-primary hover:underline"
             onClick={() => onModeChange(isSignUp ? "sign-in" : "sign-up")}
           >
-            {isSignUp ? "Sign in" : "Create account"}
+            {isSignUp ? t("Sign in") : t("Create account")}
           </button>
         </span>
         {/* also when signing in: Google and GitHub create an account from here too */}
@@ -531,7 +531,7 @@ export function AuthForm({
               </span>
             </div>
             <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
-              Use an account you already have.
+              {t("Use an account you already have.")}
             </p>
             <div className="flex w-full flex-col gap-2">
               {googleButton}
@@ -545,7 +545,7 @@ export function AuthForm({
               >
                 <GithubMark />
                 <div className="flex w-full justify-center">
-                  Continue with GitHub
+                  {t("Continue with GitHub")}
                 </div>
               </Button>
               <Tooltip open={appleTooltipOpen} onOpenChange={setAppleTooltipOpen}>
@@ -569,12 +569,12 @@ export function AuthForm({
                   >
                     <AppleMark />
                     <div className="flex w-full justify-center">
-                      Continue with Apple
+                      {t("Continue with Apple")}
                     </div>
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent className="data-open:animate-none data-closed:animate-none">
-                  Apple sign-in is coming soon.
+                  {t("Apple sign-in is coming soon.")}
                 </TooltipContent>
               </Tooltip>
             </div>

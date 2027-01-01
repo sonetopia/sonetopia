@@ -1,3 +1,5 @@
+import type { Message } from "@/lib/i18n"
+
 /** Where people can chip in. Add a link here and it shows up in the support dialog. */
 export const SUPPORT_LINKS = [
   {
@@ -34,7 +36,7 @@ export function announceSupport(reason: SupportReason) {
   window.dispatchEvent(new CustomEvent<SupportReason>(SUPPORT_EVENT, { detail: reason }))
 }
 
-export const SUPPORT_COPY: Record<SupportReason, { title: string; body: string[] }> = {
+export const SUPPORT_COPY: Record<SupportReason, { title: Message; body: Message[] }> = {
   general: {
     title: "Support Sonetopia",
     body: [

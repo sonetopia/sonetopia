@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { Compass } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { t, useLang } from "@/lib/i18n"
 
 const STARFIELD = Array.from({ length: 64 }, (_, index) => ({
   top: `${(index * 53 + 7) % 100}%`,
@@ -18,6 +19,7 @@ const SHOOTING_STARS = [
 ]
 
 export function NotFoundPage() {
+  useLang()
   return (
     <main className="dark relative isolate grid min-h-svh place-items-center overflow-hidden bg-background px-4 py-10 text-foreground">
       {/* the server answers 200 for every address, so this is what keeps wrong ones out of search */}
@@ -61,14 +63,14 @@ export function NotFoundPage() {
           <Compass className="size-7" strokeWidth={1.5} />
         </span>
         <p className="mt-5 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-          YOU ARE IN THE
+          {t("YOU ARE IN THE")}
         </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">Middle of nowhere</h1>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">{t("Middle of nowhere")}</h1>
         <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">
-          This link does not exist in Sonetopia.
+          {t("This link does not exist in Sonetopia.")}
         </p>
         <Button variant="outline" className="mt-5" render={<Link to="/" />}>
-          Back to home
+          {t("Back to home")}
         </Button>
       </div>
     </main>

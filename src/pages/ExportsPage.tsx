@@ -8,18 +8,21 @@ import { ConfirmDialog } from "@/components/ui/confirmation-dialog"
 import { notify } from "@/components/ui/notification-toast"
 import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
 import { formatDate } from "@/lib/dates"
+import { artistName } from "@/lib/library"
 import {
   deleteAllExports,
   deleteExport,
   listExports,
   type SavedExport,
 } from "@/lib/video-export/store"
+import { t, useLang } from "@/lib/i18n"
 
 function megabytes(bytes: number) {
   return `${(bytes / 1_048_576).toFixed(1)} MB`
 }
 
 export function ExportsPage() {
+  useLang()
   const [items, setItems] = useState<SavedExport[] | null>(null)
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null)
   const [confirmAll, setConfirmAll] = useState(false)
@@ -49,20 +52,20 @@ export function ExportsPage() {
       await deleteExport(item.id)
       setItems((current) => current?.filter((other) => other.id !== item.id) ?? null)
     } catch {
-      notify.error("Could not delete that video")
+      notify.error(t("Could not delete that video"))
     }
   }
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Exports"
-        description="Videos made from animated lyrics. They are kept in this browser only, so clearing site data removes them."
+        title={t("Exports")}
+        description={t("Videos made from animated lyrics. They are kept in this browser only, so clearing site data removes them.")}
       >
         {items && items.length > 0 ? (
           <Button variant="outline" onClick={() => setConfirmAll(true)}>
             <Trash2 />
-            Delete all
+            {t("Delete all")}
           </Button>
         ) : null}
       </PageHeader>
@@ -70,11 +73,11 @@ export function ExportsPage() {
       {items === null ? null : items.length === 0 ? (
         <EmptyState
           icon={Clapperboard}
-          title="No exported videos yet"
-          description="Open a song with synced lyrics, switch to animated lyrics and choose Export video."
+          title={t("No exported videos yet")}
+          description={t("Open a song with synced lyrics, switch to animated lyrics and choose Export video.")}
           action={
             <Button variant="outline" render={<Link to="/library" />}>
-              Browse audio
+              {t("Browse audio")}
             </Button>
           }
         />
@@ -86,8 +89,8 @@ export function ExportsPage() {
             ))}
           </ul>
           <p className="text-xs text-muted-foreground">
-            {items.length} {items.length === 1 ? "video" : "videos"} · {megabytes(total)}
-            {usage ? ` · this site uses ${megabytes(usage.used)} of ${megabytes(usage.quota)} the browser allows` : ""}
+            {items.length === 1 ? t("1 video") : t("{count} videos", { count: items.length })} · {megabytes(total)}
+            {usage ? t(" · this site uses {used} of {quota} the browser allows", { used: megabytes(usage.used), quota: megabytes(usage.quota) }) : ""}
           </p>
         </>
       )}
@@ -96,10 +99,10 @@ export function ExportsPage() {
         open={confirmAll}
         onOpenChange={setConfirmAll}
         variant="destructive"
-        title="Delete all exported videos?"
-        description="They only exist in this browser, so they cannot be brought back."
-        confirmLabel="Delete all"
-        pendingLabel="Deleting..."
+        title={t("Delete all exported videos?")}
+        description={t("They only exist in this browser, so they cannot be brought back.")}
+        confirmLabel={t("Delete all")}
+        pendingLabel={t("Deleting...")}
         onConfirm={async () => {
           await deleteAllExports()
           setItems([])
@@ -120,6 +123,7 @@ function download(item: SavedExport) {
 }
 
 function ExportCard({ item, onDelete }: { item: SavedExport; onDelete: () => void }) {
+  useLang()
   const [file] = useState(() => new File([item.blob], item.name, { type: item.blob.type }))
   const canShare = Boolean(navigator.canShare?.({ files: [file] }))
   const theme = ANIMATED_THEMES.find((entry) => entry.id === item.theme)?.label ?? item.theme
@@ -150,7 +154,7 @@ function ExportCard({ item, onDelete }: { item: SavedExport; onDelete: () => voi
       <div className="min-w-0 space-y-0.5">
         <p className="truncate text-sm font-medium">{item.title}</p>
         <p className="truncate text-xs text-muted-foreground">
-          {item.artist || "Unknown artist"} · {theme} · {Math.round(item.seconds)}s ·{" "}
+          {artistName(item.artist)} · {theme} · {t("{count}s", { count: Math.round(item.seconds) })} ·{" "}
           {megabytes(item.blob.size)}
         </p>
         <p className="text-xs text-muted-foreground">
@@ -160,19 +164,19 @@ function ExportCard({ item, onDelete }: { item: SavedExport; onDelete: () => voi
       <div className="flex gap-2">
         <Button className="flex-1" onClick={() => download(item)}>
           <Download />
-          Download
+          {t("Download")}
         </Button>
         {canShare ? (
           <Button
             variant="outline"
             size="icon"
-            aria-label="Share"
+            aria-label={t("Share")}
             onClick={() => void navigator.share({ files: [file] }).catch(() => {})}
           >
             <Share2 />
           </Button>
         ) : null}
-        <Button variant="outline" size="icon" aria-label={`Delete ${item.title}`} onClick={onDelete}>
+        <Button variant="outline" size="icon" aria-label={t("Delete {title}", { title: item.title })} onClick={onDelete}>
           <Trash2 />
         </Button>
       </div>

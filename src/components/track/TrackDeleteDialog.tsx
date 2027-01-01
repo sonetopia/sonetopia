@@ -2,6 +2,7 @@ import { ConfirmDialog } from "@/components/ui/confirmation-dialog"
 import { useLibrary, type Track } from "@/lib/library"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { Trash2Icon } from "lucide-react"
+import { t, useLang } from "@/lib/i18n"
 
 type TrackDeleteDialogProps = {
   track: Track
@@ -10,6 +11,7 @@ type TrackDeleteDialogProps = {
 }
 
 export function TrackDeleteDialog({ track, open, onOpenChange }: TrackDeleteDialogProps) {
+  useLang()
   const { removeTrack } = useLibrary()
   const { removeTrackFromQueue } = usePlayer()
 
@@ -19,14 +21,14 @@ export function TrackDeleteDialog({ track, open, onOpenChange }: TrackDeleteDial
       variant="destructive"
       onOpenChange={onOpenChange}
       icon={<Trash2Icon />}
-      title="Delete Track"
-      description={`Are you sure you want to delete "${track?.title}"? This action cannot be undone.`}
-      confirmLabel="Delete"
+      title={t("Delete audio")}
+      description={t("Are you sure you want to delete \"{title}\"? This action cannot be undone.", { title: track?.title })}
+      confirmLabel={t("Delete")}
       onConfirm={async () => {
         await removeTrack(track.id)
         removeTrackFromQueue(track.id)
       }}
-      pendingLabel="Deleting..."
+      pendingLabel={t("Deleting...")}
     />
   )
 }

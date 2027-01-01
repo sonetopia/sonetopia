@@ -12,8 +12,10 @@ import {
 } from "@/components/ui/card"
 import { consumeGithubOAuthState, getGithubOAuthReturnTo } from "@/lib/github-oauth"
 import { useAuth } from "@/lib/auth"
+import { t, useLang } from "@/lib/i18n"
 
 export function GithubCallbackPage() {
+  useLang()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { openAuth } = useAuthDialog()
@@ -23,11 +25,11 @@ export function GithubCallbackPage() {
   const returnTo =
     code && !oauthError ? getGithubOAuthReturnTo(searchParams.get("state")) : null
   const initialError = oauthError
-    ? searchParams.get("error_description") || "GitHub sign-in was cancelled."
+    ? searchParams.get("error_description") || t("GitHub sign-in was cancelled.")
     : !code
-      ? "GitHub did not return an authorization code."
+      ? t("GitHub did not return an authorization code.")
       : !returnTo
-        ? "The GitHub sign-in request could not be verified. Please try again."
+        ? t("The GitHub sign-in request could not be verified. Please try again.")
         : null
   const [error, setError] = useState<string | null>(initialError)
   const started = useRef(false)
@@ -57,9 +59,9 @@ export function GithubCallbackPage() {
               <LoaderCircle className="size-5 animate-spin" />
             )}
           </span>
-          <CardTitle>{error ? "GitHub sign-in failed" : "Signing in with GitHub"}</CardTitle>
+          <CardTitle>{error ? t("GitHub sign-in failed") : t("Signing in with GitHub")}</CardTitle>
           <CardDescription>
-            {error ?? "Hold on while we connect your GitHub account."}
+            {error ?? t("Hold on while we connect your GitHub account.")}
           </CardDescription>
         </CardHeader>
         {error ? (
@@ -71,7 +73,7 @@ export function GithubCallbackPage() {
                 openAuth("sign-in")
               }}
             >
-              Back to sign in
+              {t("Back to sign in")}
               <ArrowRight />
             </Button>
           </CardContent>

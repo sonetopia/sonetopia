@@ -17,8 +17,10 @@ import { EditAudioDialog } from "@/components/track/EditAudioDialog"
 import { TrackDetailsDialog } from "@/components/track/TrackDetailsDialog"
 import { TrackDeleteDialog } from "@/components/track/TrackDeleteDialog"
 import { TrackDownloadDialog } from "@/components/track/TrackDownloadDialog"
+import { t, useLang } from "@/lib/i18n"
 
 export function TrackActions({ track }: { track: Track }) {
+  useLang()
   const { playlists, addTrackToPlaylist } = useLibrary()
   const { enqueueNext, addToQueue } = usePlayer()
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -30,24 +32,24 @@ export function TrackActions({ track }: { track: Track }) {
     <>
       <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${track.title}`} />}
+        render={<Button variant="ghost" size="icon-sm" aria-label={t("Actions for {title}", { title: track.title })} />}
       >
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-40" align="end">
         <DropdownMenuItem onClick={() => enqueueNext(track)}>
           <ListPlus />
-          Play next
+          {t("Play next")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => addToQueue(track)}>
           <ListMusic />
-          Add to queue
+          {t("Add to queue")}
         </DropdownMenuItem>
         {playlists.length > 0 ? (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <ListMusic />
-              Add to playlist
+              {t("Add to playlist")}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               {playlists.map((playlist) => (
@@ -64,20 +66,20 @@ export function TrackActions({ track }: { track: Track }) {
         ) : null}
         <DropdownMenuItem onClick={() => setDetailsOpen(true)}>
           <Info />
-          Show details
+          {t("Show details")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setDownloadOpen(true)}>
           <Download />
-          Download
+          {t("Download")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setEditOpen(true)}>
           <Pencil />
-          Edit
+          {t("Edit")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
           <Trash2 />
-          Delete
+          {t("Delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
       </DropdownMenu>

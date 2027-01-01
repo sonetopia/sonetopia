@@ -13,14 +13,16 @@ import { SidebarMenuBadge, SidebarMenuButton, useSidebar } from "@/components/ui
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { SleepTimerDialog, type SleepTimerTab } from "@/components/player/SleepTimerDialog"
 import { formatDuration } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 
-const PRESETS = [
-  { minutes: 15, label: "15 minutes" },
-  { minutes: 30, label: "30 minutes" },
-  { minutes: 45, label: "45 minutes" },
-  { minutes: 60, label: "1 hour" },
-  { minutes: 90, label: "1.5 hours" },
-]
+const PRESETS = [15, 30, 45, 60, 90]
+
+const presetLabel = (minutes: number) =>
+  minutes === 60
+    ? t("1 hour")
+    : minutes === 90
+      ? t("1.5 hours")
+      : t("{count} minutes", { count: minutes })
 
 /**
  * Seconds left, ticking once a second. `now` only advances while a timer runs, so right after a
@@ -41,12 +43,13 @@ function useCountdown(timer: { startedAt: number; endsAt: number } | null) {
 
 /** Sidebar entry: pick when playback stops; shows the countdown while a timer runs. */
 export function SleepTimerMenu() {
+  useLang()
   const { sleepTimer, setSleepTimer } = usePlayer()
   const { isMobile, setOpenMobile } = useSidebar()
   const remaining = useCountdown(sleepTimer?.kind === "time" ? sleepTimer : null)
   const status =
     sleepTimer?.kind === "track"
-      ? "End of track"
+      ? t("End of track")
       : remaining !== null
         ? formatDuration(remaining)
         : null
@@ -74,13 +77,13 @@ export function SleepTimerMenu() {
         <DropdownMenuTrigger
           render={
             <SidebarMenuButton
-              tooltip={status ? `Sleep timer · ${status}` : "Sleep timer"}
+              tooltip={status ? t("Sleep timer · {status}", { status }) : t("Sleep timer")}
               isActive={sleepTimer !== null}
             />
           }
         >
           <MoonStar />
-          <span>Sleep timer</span>
+          <span>{t("Sleep timer")}</span>
         </DropdownMenuTrigger>
         {status ? <SidebarMenuBadge>{status}</SidebarMenuBadge> : null}
         <DropdownMenuContent
@@ -90,32 +93,32 @@ export function SleepTimerMenu() {
           className="w-48"
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Stop playback after</DropdownMenuLabel>
-            {PRESETS.map((preset) => (
-              <DropdownMenuItem key={preset.minutes} onClick={() => choose(preset.minutes)}>
-                {preset.label}
+            <DropdownMenuLabel>{t("Stop playback after")}</DropdownMenuLabel>
+            {PRESETS.map((minutes) => (
+              <DropdownMenuItem key={minutes} onClick={() => choose(minutes)}>
+                {presetLabel(minutes)}
               </DropdownMenuItem>
             ))}
             <DropdownMenuItem onClick={() => choose("track")}>
-              End of this track
+              {t("End of this track")}
               {sleepTimer?.kind === "track" ? <Check className="ml-auto" /> : null}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => openDialog("duration")}>
             <SlidersHorizontal />
-            Custom…
+            {t("Custom…")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openDialog("clock")}>
             <Clock />
-            Stop at…
+            {t("Stop at…")}
           </DropdownMenuItem>
           {sleepTimer ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => choose(null)}>
                 <TimerOff />
-                Turn off timer
+                {t("Turn off timer")}
               </DropdownMenuItem>
             </>
           ) : null}

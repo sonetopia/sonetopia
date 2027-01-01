@@ -3,6 +3,7 @@ import { AuthForm, type AuthMode } from "@/components/auth/AuthForm"
 import { UNAUTHORIZED_EVENT } from "@/lib/session"
 import { SUPPORT_EVENT, type SupportReason } from "@/lib/support"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { t, useLang } from "@/lib/i18n"
 
 type AuthDialogValue = {
   openAuth: (mode?: AuthMode) => void
@@ -11,6 +12,7 @@ type AuthDialogValue = {
 const AuthDialogContext = createContext<AuthDialogValue | null>(null)
 
 export function AuthDialogProvider({ children }: { children: ReactNode }) {
+  useLang()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<AuthMode>("sign-in")
   const [verifying, setVerifying] = useState(false)
@@ -67,7 +69,7 @@ export function AuthDialogProvider({ children }: { children: ReactNode }) {
           }
         >
           <DialogTitle className="sr-only">
-            {mode === "sign-up" ? "Create your account" : "Sign in"}
+            {mode === "sign-up" ? t("Create your account") : t("Sign in")}
           </DialogTitle>
           <AuthForm
             key={`${mode}-${open}`}

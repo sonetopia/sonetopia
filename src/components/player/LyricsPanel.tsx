@@ -6,6 +6,7 @@ import { usePlayer } from "@/components/player/PlayerProvider"
 import { LyricsEditorDialog } from "@/components/player/LyricsEditorDialog"
 import { LyricsPickerDialog } from "@/components/player/LyricsPickerDialog"
 import { activeLineIndex, type LyricLine, type LyricsState } from "@/lib/lyrics"
+import { t, useLang } from "@/lib/i18n"
 
 function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
   const { position, seek } = usePlayer()
@@ -58,16 +59,17 @@ function Message({ children }: { children: ReactNode }) {
 }
 
 export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () => void }) {
+  useLang()
   const { current } = usePlayer()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const findOrWrite = (
     <div className="flex flex-wrap justify-center gap-2">
       <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-        Search lyrics
+        {t("Search lyrics")}
       </Button>
       <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>
-        Write lyrics
+        {t("Write lyrics")}
       </Button>
     </div>
   )
@@ -78,11 +80,11 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
       <Message>
         <p>
           {state.retryAt
-            ? "LRCLIB is busy right now. Try again in a moment."
-            : "Could not load lyrics."}
+            ? t("LRCLIB is busy right now. Try again in a moment.")
+            : t("Could not load lyrics.")}
         </p>
         <Button variant="outline" size="sm" onClick={retry}>
-          Try again
+          {t("Try again")}
         </Button>
       </Message>
     )
@@ -90,33 +92,33 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
     body = (
       <Message>
         <LoaderCircle className="size-5 animate-spin" />
-        <p>Looking for lyrics…</p>
+        <p>{t("Looking for lyrics…")}</p>
       </Message>
     )
   } else if (!state.lyrics) {
     body = current?.hasLyricsFile ? (
       <Message>
-        <p>Your lyrics file has no readable lines.</p>
+        <p>{t("Your lyrics file has no readable lines.")}</p>
         {findOrWrite}
       </Message>
     ) : (
       current?.lyricsPinned && current.lrclibId == null ? (
         <Message>
-          <p>You marked this track as having no lyrics.</p>
+          <p>{t("You marked this track as having no lyrics.")}</p>
           {findOrWrite}
         </Message>
       ) : (
         <Message>
-          <p>No lyrics found for this track.</p>
+          <p>{t("No lyrics found for this track.")}</p>
           <p className="text-xs">
-            Matching uses the title, artist and duration. Search LRCLIB yourself, or write them.
+            {t("Matching uses the title, artist and duration. Search LRCLIB yourself, or write them.")}
           </p>
           {findOrWrite}
         </Message>
       )
     )
   } else if (state.lyrics.kind === "instrumental") {
-    body = <Message>This track is instrumental.</Message>
+    body = <Message>{t("This track is instrumental.")}</Message>
   } else if (state.lyrics.kind === "synced") {
     body = <SyncedLyrics lines={state.lyrics.lines} />
   } else {
@@ -132,10 +134,10 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
       {body}
       <p className="shrink-0 px-4 py-2 text-center text-[11px] text-muted-foreground">
         {current?.hasLyricsFile ? (
-          "Your lyrics file"
+          t("Your lyrics file")
         ) : (
           <>
-            Lyrics from{" "}
+            {t("Lyrics from")}{" "}
             <a
               href="https://lrclib.net"
               target="_blank"
@@ -154,7 +156,7 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
               onClick={() => setPickerOpen(true)}
               className="underline underline-offset-2 hover:no-underline"
             >
-              {current?.hasLyricsFile ? "Change" : "Wrong lyrics?"}
+              {current?.hasLyricsFile ? t("Change") : t("Wrong lyrics?")}
             </button>
             {" · "}
             <button
@@ -162,7 +164,7 @@ export function LyricsPanel({ state, retry }: { state: LyricsState; retry: () =>
               onClick={() => setEditorOpen(true)}
               className="underline underline-offset-2 hover:no-underline"
             >
-              Edit
+              {t("Edit")}
             </button>
           </>
         ) : null}

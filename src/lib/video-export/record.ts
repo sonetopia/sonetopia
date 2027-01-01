@@ -1,6 +1,7 @@
 import { loudnessAt } from "@/lib/video-export/fade"
 import { GRAPHICS_LOST } from "@/lib/video-export/guard"
 
+import { t } from "@/lib/i18n"
 const MIME_CANDIDATES = [
   // level 4.0: needed for 1080×1920
   'video/mp4;codecs="avc1.640028,mp4a.40.2"',
@@ -41,7 +42,7 @@ type RecordOptions = {
  */
 export function recordClip({ canvas, bitrate, context, buffer, start, end, fade, draw, onProgress, signal }: RecordOptions) {
   const mimeType = pickMimeType()
-  if (!mimeType) return Promise.reject(new Error("This browser cannot record video"))
+  if (!mimeType) return Promise.reject(new Error(t("This browser cannot record video")))
 
   return new Promise<Blob>((resolve, reject) => {
     const destination = context.createMediaStreamDestination()
@@ -82,17 +83,17 @@ export function recordClip({ canvas, bitrate, context, buffer, start, end, fade,
       failure = error
       if (recorder.state !== "inactive") recorder.stop()
     }
-    const onAbort = () => finish(new DOMException("Export cancelled", "AbortError"))
-    const onLost = () => finish(new Error(GRAPHICS_LOST))
+    const onAbort = () => finish(new DOMException(t("Export cancelled"), "AbortError"))
+    const onLost = () => finish(new Error(t(GRAPHICS_LOST)))
     // a hidden tab stops painting, which would freeze the video part of the recording
     const onHidden = () => {
-      if (document.hidden) finish(new Error("Export stopped: keep this tab open and visible"))
+      if (document.hidden) finish(new Error(t("Export stopped: keep this tab open and visible")))
     }
 
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data)
     }
-    recorder.onerror = () => finish(new Error("Recording failed"))
+    recorder.onerror = () => finish(new Error(t("Recording failed")))
     recorder.onstop = () => {
       cleanup()
       if (failure) reject(failure)

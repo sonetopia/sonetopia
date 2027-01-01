@@ -30,7 +30,7 @@ import {
 import { getStorageUsage } from "@/api/auth"
 import { useAuth } from "@/lib/auth"
 import {
-  KIND_OPTIONS,
+  kindOptions,
   useLibrary,
   type AudioKind,
   type UploadInput,
@@ -46,6 +46,7 @@ import {
 } from "@/lib/storage"
 import { LyricsFileHelp } from "@/components/player/LyricsFileHelp"
 import { useNavigate } from "react-router-dom"
+import { t, useLang } from "@/lib/i18n"
 
 type Draft = {
   id: string
@@ -64,6 +65,7 @@ const stripExtension = (name: string) => name.replace(/\.[^.]+$/, "")
 const fileSizeMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 export function UploadForm() {
+  useLang()
   const { addUploads } = useLibrary()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -100,7 +102,7 @@ export function UploadForm() {
 
     if (rejected.length > 0) {
       notify.error(
-        rejected.length === 1 ? rejected[0] : `${rejected.length} files were skipped`,
+        rejected.length === 1 ? rejected[0] : t("{count} files were skipped", { count: rejected.length }),
         rejected.length > 1 ? rejected.join("; ") : undefined
       )
     }
@@ -242,15 +244,15 @@ export function UploadForm() {
       const count = await addUploads(inputs)
       setDrafts([])
       setLinkAllId(null)
-      notify.success(`${count} file${count === 1 ? "" : "s"} added to your library.`, undefined, {
-        children: "View",
+      notify.success(count === 1 ? t("1 file added to your library.") : t("{count} files added to your library.", { count }), undefined, {
+        children: t("View"),
         onClick: () => {
           navigate("/library")
         },
       })
       if (inputRef.current) inputRef.current.value = ""
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Upload failed")
+      notify.error(cause instanceof Error ? cause.message : t("Upload failed"))
     } finally {
       setSaving(false)
     }
@@ -281,12 +283,12 @@ export function UploadForm() {
         </span>
         <div className="space-y-1">
           <p className={cn("text-sm font-medium", dragActive && "text-primary")}>
-            {dragActive ? "Release to upload" : "Select your audio to upload"}
+            {dragActive ? t("Release to upload") : t("Select your audio to upload")}
           </p>
           <p className="text-xs text-muted-foreground mt-4 mb-1">
             {dragActive
-              ? "Drop the files to add them to the list below."
-              : "Or drop your files here."}
+              ? t("Drop the files to add them to the list below.")
+              : t("Or drop your files here.")}
           </p>
         </div>
         <input
@@ -299,7 +301,7 @@ export function UploadForm() {
         />
         <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
           <Upload />
-          Choose files
+          {t("Choose files")}
         </Button>
       </div>
 
@@ -307,11 +309,13 @@ export function UploadForm() {
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium">
-              {drafts.length} file{drafts.length === 1 ? "" : "s"} ready to save
+              {drafts.length === 1
+                ? t("1 file ready to save")
+                : t("{count} files ready to save", { count: drafts.length })}
             </p>
             <Button type="button" variant="ghost" size="sm" onClick={clearAll}>
               <X />
-              Clear all
+              {t("Clear all")}
             </Button>
           </div>
 
@@ -340,13 +344,13 @@ export function UploadForm() {
                       <ChevronDown
                         className={cn("transition-transform", draft.open && "rotate-180")}
                       />
-                      Details
+                      {t("Details")}
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`Remove ${draft.file.name}`}
+                      aria-label={t("Remove {name}", { name: draft.file.name })}
                       onClick={() => removeDraft(draft.id)}
                     >
                       <Trash2 />
@@ -363,13 +367,13 @@ export function UploadForm() {
                             onCheckedChange={() => toggleLinkAll(draft.id)}
                           />
                           <FieldLabel htmlFor={`link-${draft.id}`} className="font-normal">
-                            Copy these details to every file
+                            {t("Copy these details to every file")}
                           </FieldLabel>
                         </Field>
                       ) : null}
 
                       <Field>
-                        <FieldLabel htmlFor={`title-${draft.id}`}>Title</FieldLabel>
+                        <FieldLabel htmlFor={`title-${draft.id}`}>{t("Title")}</FieldLabel>
                         <Input
                           id={`title-${draft.id}`}
                           value={draft.title}
@@ -380,7 +384,7 @@ export function UploadForm() {
                       <FieldGroup>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Field>
-                            <FieldLabel htmlFor={`author-${draft.id}`}>Artist / creator</FieldLabel>
+                            <FieldLabel htmlFor={`author-${draft.id}`}>{t("Artist / creator")}</FieldLabel>
                             <Input
                               id={`author-${draft.id}`}
                               value={draft.author}
@@ -389,7 +393,7 @@ export function UploadForm() {
                             />
                           </Field>
                           <Field>
-                            <FieldLabel htmlFor={`album-${draft.id}`}>Album</FieldLabel>
+                            <FieldLabel htmlFor={`album-${draft.id}`}>{t("Album")}</FieldLabel>
                             <Input
                               id={`album-${draft.id}`}
                               value={draft.album}
@@ -398,7 +402,7 @@ export function UploadForm() {
                             />
                           </Field>
                           <Field>
-                            <FieldLabel htmlFor={`year-${draft.id}`}>Year</FieldLabel>
+                            <FieldLabel htmlFor={`year-${draft.id}`}>{t("Year")}</FieldLabel>
                             <Input
                               id={`year-${draft.id}`}
                               type="number"
@@ -410,9 +414,9 @@ export function UploadForm() {
                             />
                           </Field>
                           <Field>
-                            <FieldLabel htmlFor={`kind-${draft.id}`}>Audio type</FieldLabel>
+                            <FieldLabel htmlFor={`kind-${draft.id}`}>{t("Audio type")}</FieldLabel>
                             <Select
-                              items={KIND_OPTIONS}
+                              items={kindOptions()}
                               value={draft.kind}
                               onValueChange={(value) =>
                                 applyField(draft.id, { kind: value as AudioKind })
@@ -423,7 +427,7 @@ export function UploadForm() {
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectGroup>
-                                  {KIND_OPTIONS.map((option) => (
+                                  {kindOptions().map((option) => (
                                     <SelectItem key={option.value} value={option.value}>
                                       {option.label}
                                     </SelectItem>
@@ -435,7 +439,7 @@ export function UploadForm() {
                         </div>
                       </FieldGroup>
                       <Field className="sm:col-span-2">
-                        <FieldLabel htmlFor={`cover-${draft.id}`}>Cover image</FieldLabel>
+                        <FieldLabel htmlFor={`cover-${draft.id}`}>{t("Cover image")}</FieldLabel>
                         <input
                           id={`cover-${draft.id}`}
                           type="file"
@@ -452,15 +456,15 @@ export function UploadForm() {
                             }
                           >
                             <ImagePlus />
-                            {draft.cover ? "Change cover" : "Choose cover"}
+                            {draft.cover ? t("Change cover") : t("Choose cover")}
                           </Button>
                           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={draft.cover?.name}>
-                            {draft.cover ? draft.cover.name : "No cover"}
+                            {draft.cover ? draft.cover.name : t("No cover")}
                           </span>
                         </div>
                       </Field>
                       <Field>
-                        <FieldLabel htmlFor={`lyrics-${draft.id}`}>Lyrics file (optional)</FieldLabel>
+                        <FieldLabel htmlFor={`lyrics-${draft.id}`}>{t("Lyrics file (optional)")}</FieldLabel>
                         <input
                           id={`lyrics-${draft.id}`}
                           type="file"
@@ -475,17 +479,17 @@ export function UploadForm() {
                             onClick={() => document.getElementById(`lyrics-${draft.id}`)?.click()}
                           >
                             <FileText />
-                            {draft.lyrics ? "Change lyrics" : "Choose .lrc / .txt"}
+                            {draft.lyrics ? t("Change lyrics") : t("Choose .lrc / .txt")}
                           </Button>
                           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={draft.lyrics?.name}>
-                            {draft.lyrics ? draft.lyrics.name : "Found automatically on LRCLIB"}
+                            {draft.lyrics ? draft.lyrics.name : t("Found automatically on LRCLIB")}
                           </span>
                           {draft.lyrics ? (
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon-sm"
-                              aria-label="Remove lyrics file"
+                              aria-label={t("Remove lyrics file")}
                               onClick={() => updateDraft(draft.id, { lyrics: null })}
                             >
                               <X />
@@ -507,10 +511,12 @@ export function UploadForm() {
         <Button type="submit" disabled={drafts.length === 0 || saving}>
           <Upload />
           {saving
-            ? "Uploading..."
+            ? t("Uploading...")
             : drafts.length > 0
-              ? `Save ${drafts.length} file${drafts.length === 1 ? "" : "s"}`
-              : "Save to library"}
+              ? drafts.length === 1
+                ? t("Save 1 file")
+                : t("Save {count} files", { count: drafts.length })
+              : t("Save to library")}
         </Button>
       </div>
       </form>

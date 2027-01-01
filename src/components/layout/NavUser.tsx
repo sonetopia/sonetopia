@@ -1,5 +1,6 @@
 import { BadgeCheckIcon, Heart, Info, Keyboard, LogIn, LogOut, Moon, Sun } from "lucide-react"
 import { useNavigate } from "react-router-dom"
+import { LanguageSubmenu } from "@/components/i18n/LanguageMenu"
 import { useAuthDialog } from "@/components/auth/AuthDialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -16,8 +17,10 @@ import { useTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth"
 import { useShortcutsDialog } from "@/components/shortcuts/ShortcutsDialog"
 import { useSupport } from "@/components/support/SupportDialog"
+import { t, useLang } from "@/lib/i18n"
 
 export function NavUser() {
+  useLang()
   const { dark, toggle } = useTheme()
   const { user, signOut } = useAuth()
   const { openAuth } = useAuthDialog()
@@ -25,7 +28,7 @@ export function NavUser() {
   const { openSupport } = useSupport()
   const { openShortcuts } = useShortcutsDialog()
 
-  const name = user?.name || user?.username || "Account"
+  const name = user?.name || user?.username || t("Account")
   const email = user?.email ?? ""
   const initials = name
     .split(" ")
@@ -47,7 +50,7 @@ export function NavUser() {
             variant="ghost"
             size="icon"
             className="size-9 rounded-full p-0 aria-expanded:bg-muted"
-            aria-label={user ? "Account menu" : "Guest menu"}
+            aria-label={user ? t("Account menu") : t("Guest menu")}
           />
         }
       >
@@ -77,53 +80,55 @@ export function NavUser() {
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={() => navigate("/account")}>
                 <BadgeCheckIcon />
-                Account
+                {t("Account")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={toggle}>
                 {dark ? <Sun /> : <Moon />}
-                {dark ? "Light mode" : "Dark mode"}
+                {dark ? t("Light mode") : t("Dark mode")}
               </DropdownMenuItem>
+              <LanguageSubmenu />
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate("/about")}>
               <Info />
-              About Sonetopia
+              {t("About Sonetopia")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={openShortcuts}>
               <Keyboard />
-              Keyboard shortcuts
+              {t("Keyboard shortcuts")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openSupport("general")}>
               <Heart />
-              Support this project
+              {t("Support this project")}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
               <LogOut />
-              Sign out
+              {t("Sign out")}
             </DropdownMenuItem>
           </>
         ) : (
           <>
             <DropdownMenuItem onClick={() => navigate("/about")}>
               <Info />
-              About Sonetopia
+              {t("About Sonetopia")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={openShortcuts}>
               <Keyboard />
-              Keyboard shortcuts
+              {t("Keyboard shortcuts")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openSupport("general")}>
               <Heart />
-              Support this project
+              {t("Support this project")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={toggle}>
               {dark ? <Sun /> : <Moon />}
-              {dark ? "Light mode" : "Dark mode"}
+              {dark ? t("Light mode") : t("Dark mode")}
             </DropdownMenuItem>
+            <LanguageSubmenu />
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => openAuth("sign-in")}>
               <LogIn />
-              Sign in
+              {t("Sign in")}
             </DropdownMenuItem>
           </>
         )}

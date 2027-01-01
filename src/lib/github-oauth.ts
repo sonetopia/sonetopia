@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n"
+
 const STATE_KEY = "sonetopia:github-oauth"
 
 function clientId() {
@@ -22,7 +24,7 @@ export function isGithubOAuthConfigured() {
 
 export function startGithubOAuth() {
   const id = clientId()
-  if (!id) throw new Error("GitHub sign-in is not configured.")
+  if (!id) throw new Error(t("GitHub sign-in is not configured."))
 
   const state = crypto.randomUUID()
   const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`

@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { t, useLang } from "@/lib/i18n"
 
 function Drawer({ ...props }: DrawerPrimitive.Root.Props) {
   return <DrawerPrimitive.Root data-slot="drawer" {...props} />
@@ -47,6 +48,7 @@ function DrawerContent({
   /** Replaces the default grabber bar shown above the drawer content. */
   handle?: React.ReactNode
 }) {
+  useLang()
   return (
     <DrawerPortal>
       <DrawerOverlay />
@@ -86,7 +88,7 @@ function DrawerContent({
               }
             >
               <XIcon />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{t("Close")}</span>
             </DrawerPrimitive.Close>
           )}
         </DrawerPrimitive.Popup>

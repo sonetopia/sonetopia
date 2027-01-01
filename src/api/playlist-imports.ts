@@ -1,4 +1,5 @@
 import { request } from "@/api/client"
+import { t } from "@/lib/i18n"
 
 export type PlaylistSource = "YOUTUBE" | "SPOTIFY"
 
@@ -44,7 +45,7 @@ export async function previewPlaylist(url: string) {
     headers: JSON_HEADERS,
     body: JSON.stringify({ url }),
   })
-  if (!preview) throw new Error("Could not read that playlist")
+  if (!preview) throw new Error(t("Could not read that playlist"))
   return preview
 }
 
@@ -59,7 +60,7 @@ export async function startPlaylistImport(input: {
     headers: JSON_HEADERS,
     body: JSON.stringify(input),
   })
-  if (!started) throw new Error("Could not start the import")
+  if (!started) throw new Error(t("Could not start the import"))
   return started
 }
 
@@ -72,7 +73,7 @@ export async function retryPlaylistImport(id: string) {
     `/playlist-imports/${encodeURIComponent(id)}/retry`,
     { method: "POST" }
   )
-  if (!retried) throw new Error("Could not start the import")
+  if (!retried) throw new Error(t("Could not start the import"))
   return retried
 }
 

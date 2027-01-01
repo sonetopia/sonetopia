@@ -74,6 +74,7 @@ import {
 import { pickMimeType, recordClip } from "@/lib/video-export/record"
 import { loudnessAt } from "@/lib/video-export/fade"
 import { saveExport } from "@/lib/video-export/store"
+import { t, useLang, type Message } from "@/lib/i18n"
 
 const DEFAULT_CLIP_SECONDS = 30
 /** The very first second of a video says little about it: the title is still being written. */
@@ -171,7 +172,7 @@ const RATIO_OPTIONS: { value: Ratio; label: string }[] = [
   { value: "9:16", label: "9:16" },
   { value: "16:9", label: "16:9" },
 ]
-const RATIO_NAME: Record<Ratio, string> = { "9:16": "Phone", "16:9": "Desktop" }
+const RATIO_NAME: Record<Ratio, Message> = { "9:16": "Phone", "16:9": "Desktop" }
 const RESOLUTION_OPTIONS = RESOLUTIONS.map(({ id }) => ({ value: id, label: id }))
 
 export function ExportVideoDialog({
@@ -181,6 +182,7 @@ export function ExportVideoDialog({
   job: ExportJob | null
   onClose: () => void
 }) {
+  useLang()
   // an export in progress is lost when the dialog closes, so closing it asks first
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -218,7 +220,7 @@ export function ExportVideoDialog({
         )}
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle>Export video</DialogTitle>
+          <DialogTitle>{t("Export video")}</DialogTitle>
           <DialogDescription className="truncate">
             {job
               ? `${job.track.title} · ${ANIMATED_THEMES.find((item) => item.id === job.theme)?.label ?? ""}`
@@ -234,10 +236,10 @@ export function ExportVideoDialog({
           onOpenChange={setConfirming}
           variant="destructive"
           icon={<TriangleAlert />}
-          title="Stop exporting?"
-          description="The video is not finished. Closing now throws the progress away and you will have to start over."
-          confirmLabel="Stop and close"
-          cancelLabel="Keep exporting"
+          title={t("Stop exporting?")}
+          description={t("The video is not finished. Closing now throws the progress away and you will have to start over.")}
+          confirmLabel={t("Stop and close")}
+          cancelLabel={t("Keep exporting")}
           overlayClassName="bg-black/50 supports-backdrop-filter:backdrop-blur-sm"
           onConfirm={close}
         />
@@ -272,13 +274,14 @@ function Choice<T extends string>({
 
 /** For a phone: there the links of the strip would crowd the line above them. */
 function SupportMenu({ wide, align }: { wide: boolean; align: "start" | "end" }) {
+  useLang()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<Button variant="outline" className={cn("md:hidden", wide && "col-span-2")} />}
       >
         <Heart className="text-primary" />
-        {wide ? "Support Sonetopia" : "Support"}
+        {wide ? t("Support Sonetopia") : t("Support")}
       </DropdownMenuTrigger>
       {/* always as wide as the row: half of it would cut the line above in two */}
       <DropdownMenuContent
@@ -315,6 +318,7 @@ function ExportBody({
   onBusyChange: (busy: boolean) => void
   onClose: () => void
 }) {
+  useLang()
   const { track, lines, duration } = job
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // renders again when the preview has come back empty, and every render draws it
@@ -458,7 +462,7 @@ function ExportBody({
       if (!previewRef.current) {
         const fresh = await getAudio(track.id)
         const url = mediaUrl(fresh.signedUrl)
-        if (!url) throw new Error("Could not resolve the audio URL")
+        if (!url) throw new Error(t("Could not resolve the audio URL"))
         previewRef.current = new Audio(url)
       }
       const audio = previewRef.current
@@ -482,7 +486,7 @@ function ExportBody({
       }
       rafRef.current = requestAnimationFrame(tick)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not play the preview"
+      const message = cause instanceof Error ? cause.message : t("Could not play the preview")
       setStatus({ kind: "error", message })
     }
   }
@@ -543,14 +547,14 @@ function ExportBody({
       if (!audioRef.current) {
         const fresh = await getAudio(track.id)
         const url = mediaUrl(fresh.signedUrl)
-        if (!url) throw new Error("Could not resolve the audio URL")
+        if (!url) throw new Error(t("Could not resolve the audio URL"))
         const response = await fetch(url, { signal: controller.signal })
-        if (!response.ok) throw new Error("Could not download the audio")
+        if (!response.ok) throw new Error(t("Could not download the audio"))
         audioRef.current = await context.decodeAudioData(await response.arrayBuffer())
       }
       controller.signal.throwIfAborted()
       const canvas = canvasRef.current
-      if (!canvas || !assets) throw new Error("The preview is not ready yet")
+      if (!canvas || !assets) throw new Error(t("The preview is not ready yet"))
 
       const { canRender, renderClip } = await import("@/lib/video-export/render")
       const fast = await canRender(size.width, size.height, size.bitrate, audioRef.current)
@@ -618,7 +622,7 @@ function ExportBody({
     } catch (cause) {
       if (controller.signal.aborted) setStatus({ kind: "idle" })
       else {
-        const message = cause instanceof Error ? cause.message : "Export failed"
+        const message = cause instanceof Error ? cause.message : t("Export failed")
         setStatus({ kind: "error", message })
       }
     } finally {
@@ -636,10 +640,10 @@ function ExportBody({
   return (
     <>
       <SegmentedControl
-        aria-label="Step"
+        aria-label={t("Step")}
         value={tab}
         onValueChange={setTab}
-        options={TABS}
+        options={TABS.map((item) => ({ ...item, label: t(item.label) }))}
         className="flex w-full shrink-0 md:hidden"
       />
 
@@ -669,7 +673,7 @@ function ExportBody({
             ref={canvasRef}
             width={grid.width}
             height={grid.height}
-            aria-label="Video preview"
+            aria-label={t("Video preview")}
             className={
               status.kind === "done" ? "hidden" : cn("rounded-lg border", PREVIEW_SHAPE[ratio])
             }
@@ -685,11 +689,11 @@ function ExportBody({
           <div className="shrink-0 space-y-3 md:[grid-area:clip]">
             <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span className="truncate">
-                Theme: {ANIMATED_THEMES.find((item) => item.id === theme)?.label}
+                {t("Theme: {theme}", { theme: ANIMATED_THEMES.find((item) => item.id === theme)?.label ?? "" })}
               </span>
               {hasWatermark(theme) ? (
                 <label className="flex shrink-0 cursor-pointer items-center gap-2 has-data-disabled:cursor-not-allowed">
-                  Show logo
+                  {t("Show logo")}
                   <Switch checked={showLogo} onCheckedChange={pickLogo} disabled={busy} />
                 </label>
               ) : null}
@@ -701,17 +705,18 @@ function ExportBody({
                     {formatTime(start)} – {formatTime(end)}
                     <span className="text-muted-foreground">
                       {" "}
-                      · {Math.round(end - start)}s{extra > 0 ? ` + ${extra}s ending` : ""}
+                      · {t("{count}s", { count: Math.round(end - start) })}
+                      {extra > 0 ? ` + ${t("{count}s ending", { count: extra })}` : ""}
                     </span>
                   </>
                 ) : (
-                  <span className="text-muted-foreground">No lyrics picked yet</span>
+                  <span className="text-muted-foreground">{t("No lyrics picked yet")}</span>
                 )}
               </p>
             ) : (
               <div className="space-y-3 rounded-lg bg-primary/10 px-3 py-3">
                 <Slider
-                  aria-label="Clip range"
+                  aria-label={t("Clip range")}
                   min={0}
                   max={Math.floor(duration)}
                   step={1}
@@ -724,7 +729,7 @@ function ExportBody({
                 />
                 <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
                   <span>{formatTime(start)}</span>
-                  <span>{Math.round(end - start)}s selected</span>
+                  <span>{t("{seconds}s selected", { seconds: Math.round(end - start) })}</span>
                   <span>{formatTime(end)}</span>
                 </p>
               </div>
@@ -733,15 +738,15 @@ function ExportBody({
 
           <div className={cn("grid shrink-0 grid-cols-[2fr_3fr] gap-3", DESKTOP_SETTINGS[ratio])}>
             <Choice
-              label="Ratio"
-              note={RATIO_NAME[ratio]}
+              label={t("Ratio")}
+              note={t(RATIO_NAME[ratio])}
               value={ratio}
               onValueChange={pickRatio}
               options={RATIO_OPTIONS}
               disabled={busy}
             />
             <Choice
-              label="Resolution"
+              label={t("Resolution")}
               note={`${size.width}×${size.height}`}
               value={resolution}
               onValueChange={pickResolution}
@@ -756,14 +761,14 @@ function ExportBody({
               <div className="flex h-6 items-center justify-between gap-3 text-xs text-muted-foreground">
                 <span>
                   {!range
-                    ? "Tap lyrics to start the clip"
+                    ? t("Tap lyrics to start the clip")
                     : ready
-                      ? "Tap a line again to unselect it"
-                      : `Select at least ${MIN_CLIP_SECONDS} seconds`}
+                      ? t("Tap a line again to unselect it")
+                      : t("Select at least {count} seconds", { count: MIN_CLIP_SECONDS })}
                 </span>
                 {picking ? (
                   <Button variant="ghost" size="xs" disabled={busy} onClick={() => pickSelection(null)}>
-                    Clear
+                    {t("Clear")}
                   </Button>
                 ) : (
                   <Button
@@ -772,7 +777,7 @@ function ExportBody({
                     disabled={busy}
                     onClick={() => pickSelection(wholeSong(lines))}
                   >
-                    Whole song
+                    {t("Whole song")}
                   </Button>
                 )}
               </div>
@@ -799,7 +804,7 @@ function ExportBody({
       >
         {!supported ? (
           <p role="alert" className="shrink-0 text-sm text-muted-foreground">
-            This browser cannot record video. Try a recent Chrome or Safari.
+            {t("This browser cannot record video. Try a recent Chrome or Safari.")}
           </p>
         ) : status.kind === "error" ? (
           <p role="alert" className="shrink-0 text-sm text-destructive">
@@ -809,7 +814,7 @@ function ExportBody({
           <div className="shrink-0 space-y-2">
             <div
               role="progressbar"
-              aria-label="Export progress"
+              aria-label={t("Export progress")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progress}
@@ -822,14 +827,14 @@ function ExportBody({
             </div>
             <p className="text-sm text-muted-foreground">
               {status.kind === "preparing"
-                ? "Preparing…"
+                ? t("Preparing…")
                 : status.realtime
-                  ? `Recording ${status.progress}%. This takes as long as the clip.`
-                  : `Creating video ${status.progress}%`}
+                  ? t("Recording {percent}%. This takes as long as the clip.", { percent: status.progress })
+                  : t("Creating video {percent}%", { percent: status.progress })}
             </p>
             <p className="flex items-start gap-1.5 text-xs font-medium text-foreground">
               <TriangleAlert className="mt-px size-3.5 shrink-0" />
-              Do not close this dialog until it is done. Keep this tab open and visible.
+              {t("Do not close this dialog until it is done. Keep this tab open and visible.")}
             </p>
           </div>
         ) : status.kind === "done" ? (
@@ -838,26 +843,26 @@ function ExportBody({
           <div className="shrink-0 text-sm text-muted-foreground md:-mx-4 md:-mt-1 md:-mb-4 md:flex md:justify-between md:gap-6 md:bg-primary/10 md:px-4 md:py-2.5">
             <p>
               {status.stored === false ? (
-                "This browser would not keep a copy, so download it now."
+                t("This browser would not keep a copy, so download it now.")
               ) : status.stored ? (
                 <>
-                  Saved in the app.{" "}
+                  {t("Saved in the app.")}{" "}
                   <Link
                     to="/exports"
                     onClick={onClose}
                     className="font-medium text-primary underline-offset-4 hover:underline"
                   >
-                    See all exports
+                    {t("See all exports")}
                   </Link>
                 </>
               ) : (
-                "Saving a copy…"
+                t("Saving a copy…")
               )}
             </p>
             {/* links instead of the support dialog: nothing opens on top of this one */}
             <p className="hidden items-center gap-x-3 md:flex">
               <Heart className="-mr-1 size-3.5 shrink-0 text-primary" />
-              Support Sonetopia
+              {t("Support Sonetopia")}
               {SUPPORT_LINKS.map((link) => (
                 <a
                   key={link.id}
@@ -881,7 +886,7 @@ function ExportBody({
         {busy ? (
           <Button variant="outline" onClick={() => abortRef.current?.abort()}>
             <LoaderCircle className="animate-spin" />
-            Cancel
+            {t("Cancel")}
           </Button>
         ) : (
           <>
@@ -890,7 +895,7 @@ function ExportBody({
               disabled={!ready}
               onClick={() => setTab("export")}
             >
-              Next
+              {t("Next")}
               <ArrowRight />
             </Button>
             {/* on a phone these wait on the Export tab; a desktop shows both panes at once */}
@@ -899,7 +904,8 @@ function ExportBody({
                 <Button variant="outline" disabled={!assets || !ready} onClick={shuffleScenes}>
                   <Shuffle />
                   <span className={cn(!twoRows && "sr-only sm:not-sr-only")}>
-                    Shuffle<span className={cn(twoRows && "max-md:hidden")}> scenes</span>
+                    <span className={cn(twoRows && "max-md:hidden")}>{t("Shuffle scenes")}</span>
+                    {twoRows ? <span className="md:hidden">{t("Shuffle")}</span> : null}
                   </span>
                 </Button>
               ) : null}
@@ -916,12 +922,12 @@ function ExportBody({
                       onClick={() => void navigator.share({ files: [status.file] }).catch(() => {})}
                     >
                       <Share2 />
-                      Share
+                      {t("Share")}
                     </Button>
                   ) : null}
                   <Button render={<a href={status.url} download={status.file.name} />}>
                     <Download />
-                    Download
+                    {t("Download")}
                   </Button>
                 </>
               ) : (
@@ -932,10 +938,10 @@ function ExportBody({
                     onClick={() => (previewing ? stopPreview() : void startPreview())}
                   >
                     {previewing ? <Pause /> : <Play />}
-                    {previewing ? "Stop" : "Preview"}
+                    {previewing ? t("Stop") : t("Preview")}
                   </Button>
                   <Button disabled={!supported || !assets || !ready} onClick={() => void startExport()}>
-                    Create video
+                    {t("Create video")}
                   </Button>
                 </>
               )}

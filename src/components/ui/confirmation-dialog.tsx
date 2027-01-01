@@ -12,6 +12,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { t, useLang } from "@/lib/i18n"
 
 type ConfirmDialogProps = {
   open: boolean
@@ -41,11 +42,12 @@ export function ConfirmDialog({
   icon,
   variant = "default",
   overlayClassName,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
-  pendingLabel = "Working...",
+  confirmLabel = t("Confirm"),
+  cancelLabel = t("Cancel"),
+  pendingLabel = t("Working..."),
   onConfirm,
 }: ConfirmDialogProps) {
+  useLang()
   const [pending, setPending] = useState(false)
 
   async function handleConfirm() {
@@ -55,7 +57,7 @@ export function ConfirmDialog({
       await onConfirm()
       onOpenChange(false)
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Something went wrong")
+      notify.error(cause instanceof Error ? cause.message : t("Something went wrong"))
     } finally {
       setPending(false)
     }

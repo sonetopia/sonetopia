@@ -36,10 +36,11 @@ import { useAuth } from "@/lib/auth"
 import { canExportVideo } from "@/lib/features"
 import type { AuthUser } from "@/lib/session"
 import { useSupport } from "@/components/support/SupportDialog"
+import { t, useLang, type Message } from "@/lib/i18n"
 
 type NavItem = {
   to: string
-  label: string
+  label: Message
   icon: LucideIcon
   /** Who sees it; everyone when left out. */
   allows?: (user: AuthUser | undefined) => boolean
@@ -61,10 +62,11 @@ const NAV: NavItem[] = [
 
 /** Shows from every page that a playlist is still being imported, or that songs of it failed. */
 function ImportMark({ item }: { item: PlaylistImport | undefined }) {
+  useLang()
   if (!item) return null
   if (item.finished) {
     if (item.failures.length === 0) return null
-    return <TriangleAlert aria-label="Songs failed" className="ml-auto shrink-0 text-destructive" />
+    return <TriangleAlert aria-label={t("Songs failed")} className="ml-auto shrink-0 text-destructive" />
   }
   return (
     <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -74,6 +76,7 @@ function ImportMark({ item }: { item: PlaylistImport | undefined }) {
 }
 
 export function AppSidebar() {
+  useLang()
   const { pathname } = useLocation()
   const { playlists, createPlaylist } = useLibrary()
   const { imports } = usePlaylistImports()
@@ -119,13 +122,13 @@ export function AppSidebar() {
               {NAV.filter((item) => item.allows?.(user) ?? true).map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
-                    tooltip={item.label}
+                    tooltip={t(item.label)}
                     isActive={item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)}
                     onClick={closeMobile}
                     render={<NavLink to={item.to} />}
                   >
                     <item.icon />
-                    <span>{item.label}</span>
+                    <span>{t(item.label)}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -147,14 +150,14 @@ export function AppSidebar() {
                 <SidebarMenu className="space-y-1">
                   <SidebarMenuItem>
                     <PlaylistForm
-                      submitLabel="Create playlist"
+                      submitLabel={t("Create playlist")}
                       onSubmit={async (values) => {
                         await createPlaylist(values)
                       }}
                       trigger={
-                        <SidebarMenuButton tooltip="Create playlist">
+                        <SidebarMenuButton tooltip={t("Create playlist")}>
                           <Plus />
-                          <span>New playlist</span>
+                          <span>{t("New playlist")}</span>
                         </SidebarMenuButton>
                       }
                     />
@@ -183,14 +186,14 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Support this project"
+              tooltip={t("Support this project")}
               onClick={() => {
                 closeMobile()
                 openSupport("general")
               }}
             >
               <Heart />
-              <span>Support this project</span>
+              <span>{t("Support this project")}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

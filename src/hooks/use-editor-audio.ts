@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { getAudio, mediaUrl } from "@/api/audio"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { t } from "@/lib/i18n"
 
 /** Everything that can change where the audio is or whether it runs. */
 const AUDIO_EVENTS = ["play", "pause", "ended", "seeking", "seeked", "loadedmetadata", "emptied"]
@@ -61,7 +62,7 @@ class EditorAudio {
 
   private async load(at: number) {
     const url = mediaUrl((await getAudio(this.trackId)).signedUrl)
-    if (!url) throw new Error("Could not resolve the audio URL")
+    if (!url) throw new Error(t("Could not resolve the audio URL"))
     // closed in the meantime
     if (!this.onFailed) return
     this.element.preload = "auto"

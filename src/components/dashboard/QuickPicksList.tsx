@@ -7,6 +7,8 @@ import { MetaValue } from "@/components/track/TrackList"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { useLibrary, type Track } from "@/lib/library"
 import { withLibraryTail } from "@/lib/playback"
+import { artistName } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 
 type QuickPicksListProps = {
   tracks: Track[]
@@ -19,9 +21,10 @@ type QuickPicksListProps = {
 export function QuickPicksList({
   tracks,
   emptyAction,
-  emptyTitle = "Your library is empty",
-  emptyDescription = "Upload your first audio file to get started.",
+  emptyTitle = t("Your library is empty"),
+  emptyDescription = t("Upload your first audio file to get started."),
 }: QuickPicksListProps) {
+  useLang()
   const { current, isPlaying, toggle, playTracks } = usePlayer()
   const { tracks: library } = useLibrary()
   const navigate = useNavigate()
@@ -58,7 +61,7 @@ export function QuickPicksList({
               <button
                 type="button"
                 onClick={play}
-                title={active && isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                title={active && isPlaying ? t("Pause {title}", { title: track.title }) : t("Play {title}", { title: track.title })}
                 className={cn(
                   "block w-full min-w-0 cursor-pointer truncate text-left text-sm font-medium hover:underline focus-visible:underline",
                   active && "text-primary"
@@ -69,11 +72,11 @@ export function QuickPicksList({
               <p className="flex min-w-0 text-xs text-muted-foreground">
                 {track.artist ? (
                   <MetaValue
-                    value={track.artist}
+                    value={artistName(track.artist)}
                     onSearch={(value) => navigate(`/library?q=${encodeURIComponent(value)}`)}
                   />
                 ) : (
-                  <span className="min-w-0 truncate">Unknown artist</span>
+                  <span className="min-w-0 truncate">{t("Unknown artist")}</span>
                 )}
               </p>
             </div>

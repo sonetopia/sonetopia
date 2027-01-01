@@ -1,4 +1,5 @@
 import { request } from "@/api/client"
+import { t } from "@/lib/i18n"
 
 export type PlaylistResponse = {
   id: string
@@ -32,7 +33,7 @@ export async function createPlaylist(title: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title }),
   })
-  if (!created) throw new Error("Could not create the playlist")
+  if (!created) throw new Error(t("Could not create the playlist"))
   return created
 }
 
@@ -42,7 +43,7 @@ export async function updatePlaylist(id: string, title: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title }),
   })
-  if (!updated) throw new Error("Could not update the playlist")
+  if (!updated) throw new Error(t("Could not update the playlist"))
   return updated
 }
 
@@ -52,7 +53,7 @@ export async function deletePlaylist(id: string) {
 
 export async function getPlaylistCover(id: string) {
   const data = await request<PlaylistCoverResponse>(`/playlists/${encodeURIComponent(id)}/cover`)
-  if (!data) throw new Error(`Cover for playlist ${id} not found`)
+  if (!data) throw new Error(t("Cover for playlist {id} not found", { id }))
   return data
 }
 
@@ -63,7 +64,7 @@ export async function uploadPlaylistCover(id: string, cover: File) {
     method: "PUT",
     body: form,
   })
-  if (!updated) throw new Error("Could not save the playlist cover")
+  if (!updated) throw new Error(t("Could not save the playlist cover"))
   return updated
 }
 
@@ -71,7 +72,7 @@ export async function deletePlaylistCover(id: string) {
   const updated = await request<PlaylistResponse>(`/playlists/${encodeURIComponent(id)}/cover`, {
     method: "DELETE",
   })
-  if (!updated) throw new Error("Could not remove the playlist cover")
+  if (!updated) throw new Error(t("Could not remove the playlist cover"))
   return updated
 }
 

@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDuration } from "@/lib/library"
 import type { SearchState } from "@/lib/audio-search"
+import { t, useLang } from "@/lib/i18n"
 
 // The API sends machine ids ("youtube_music"); brand casing can't be derived, so map it.
 const SOURCE_LABELS: Record<string, string> = {
@@ -63,12 +64,13 @@ function ResultSkeletons() {
 }
 
 function ErrorRow({ message, onRetry }: { message: string; onRetry: () => void }) {
+  useLang()
   return (
     <div className="flex items-center gap-3 p-4 text-sm" role="alert">
       <TriangleAlert className="size-4 shrink-0 text-destructive" />
       <p className="min-w-0 flex-1 text-muted-foreground">{message}</p>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-        Try again
+        {t("Try again")}
       </Button>
     </div>
   )
@@ -83,6 +85,7 @@ function ResultRow({
   pending: boolean
   onImport: (item: AudioSearchResult) => void
 }) {
+  useLang()
   const label = item.title?.trim() || item.url
   // Null and 0 both mean "unknown" here, never render "0:00" or "--:--".
   const duration = item.duration && item.duration > 0 ? formatDuration(item.duration) : null
@@ -111,7 +114,7 @@ function ResultRow({
           {item.inLibrary ? (
             <Badge variant="outline" className="shrink-0">
               <Check />
-              In library
+              {t("In library")}
             </Badge>
           ) : null}
         </p>
@@ -121,9 +124,9 @@ function ResultRow({
           <Link
             to={`/library?audio=${encodeURIComponent(item.libraryAudioId)}`}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
-            aria-label={`Open ${label} in library`}
+            aria-label={t("Open {title} in library", { title: label })}
           >
-            Open
+            {t("Open")}
           </Link>
         ) : null
       ) : (
@@ -132,11 +135,11 @@ function ResultRow({
           variant="outline"
           size="sm"
           disabled={pending}
-          aria-label={`Import ${label}`}
+          aria-label={t("Import {title}", { title: label })}
           onClick={() => onImport(item)}
         >
           {pending ? <LoaderCircle className="animate-spin" /> : <Download />}
-          <span className="hidden sm:inline">{pending ? "Adding..." : "Import"}</span>
+          <span className="hidden sm:inline">{pending ? t("Adding...") : t("Import")}</span>
         </Button>
       )}
     </li>
@@ -159,13 +162,14 @@ export function SearchResults({
   onLoadMore,
   onRetry,
 }: SearchResultsProps) {
+  useLang()
   const { status, results, error, errorOnMore, hasMore, query } = state
 
   if (status === "idle") return null
 
   if (status === "loading") {
     return (
-      <div className="border-t" role="status" aria-label="Searching">
+      <div className="border-t" role="status" aria-label={t("Searching")}>
         <ResultSkeletons />
       </div>
     )
@@ -174,7 +178,7 @@ export function SearchResults({
   if (status === "error" && !errorOnMore) {
     return (
       <div className="border-t">
-        <ErrorRow message={error ?? "Search failed"} onRetry={onRetry} />
+        <ErrorRow message={error ?? t("Search failed")} onRetry={onRetry} />
       </div>
     )
   }
@@ -182,7 +186,7 @@ export function SearchResults({
   if (results.length === 0) {
     return (
       <p className="border-t p-6 text-center text-sm text-muted-foreground">
-        No results for “{query}”. Try different keywords or paste a link.
+        {t("No results for “{query}”. Try different keywords or paste a link.", { query })}
       </p>
     )
   }
@@ -201,7 +205,7 @@ export function SearchResults({
       </ul>
       {status === "error" ? (
         <div className="border-t">
-          <ErrorRow message={error ?? "Could not load more results"} onRetry={onRetry} />
+          <ErrorRow message={error ?? t("Could not load more results")} onRetry={onRetry} />
         </div>
       ) : hasMore ? (
         <div className="flex justify-center border-t p-3">
@@ -213,12 +217,12 @@ export function SearchResults({
             onClick={onLoadMore}
           >
             {status === "loadingMore" ? <LoaderCircle className="animate-spin" /> : null}
-            {status === "loadingMore" ? "Loading..." : "Load more"}
+            {status === "loadingMore" ? t("Loading...") : t("Load more")}
           </Button>
         </div>
       ) : (
         <p className="border-t p-3 text-center text-xs text-muted-foreground">
-          That’s all the results.
+          {t("That’s all the results.")}
         </p>
       )}
     </div>

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { AUDIO_KINDS, type AudioKind, type Track } from "@/lib/library"
 import { useCoverUrl } from "@/lib/covers"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { t, useLang } from "@/lib/i18n"
 
 export function Brand({
   subtitle = "Your sound, everywhere.",
@@ -14,6 +15,7 @@ export function Brand({
   subtitle?: string
   className?: string
 }) {
+  useLang()
   return (
     <Link to="/" className={cn("flex items-center gap-2", className)}>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg text-primary-foreground">
@@ -99,13 +101,14 @@ export function CoverPlayButton({
   onToggle: () => void
   className?: string
 }) {
+  useLang()
   return (
     <div className={cn("group/cover relative size-10 shrink-0", className)}>
       <AudioCover track={track} className="size-full" />
       <button
         type="button"
         onClick={onToggle}
-        aria-label={playing ? `Pause ${track.title}` : `Play ${track.title}`}
+        aria-label={playing ? t("Pause {title}", { title: track.title }) : t("Play {title}", { title: track.title })}
         className="absolute inset-0 grid cursor-pointer place-items-center rounded-md bg-black/0 text-white transition-colors hover:bg-black/45 focus-visible:bg-black/45 focus-visible:outline-none"
       >
         <span className="grid place-items-center opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-within/cover:opacity-100">
@@ -117,13 +120,14 @@ export function CoverPlayButton({
 }
 
 export function KindBadge({ kind, className }: { kind: AudioKind; className?: string }) {
+  useLang()
   const meta = AUDIO_KINDS[kind]
   const Icon = meta.icon
 
   return (
     <Badge variant="secondary" className={cn("gap-1 font-normal", className)}>
       <Icon />
-      {meta.label}
+      {t(meta.label)}
     </Badge>
   )
 }

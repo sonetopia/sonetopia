@@ -26,6 +26,7 @@ import {
   toLyrics,
   type LrclibRecord,
 } from "@/lib/lyrics"
+import { t, useLang } from "@/lib/i18n"
 
 /** Within this many seconds a record most likely is the same recording. */
 const CLOSE_DURATION_S = 3
@@ -52,7 +53,7 @@ function previewLines(record: LrclibRecord): string[] {
 function durationDelta(record: LrclibRecord, track: Track) {
   if (!(track.duration > 0)) return null
   const delta = Math.round(record.duration - track.duration)
-  return { label: delta === 0 ? "Same length" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)}s`, close: Math.abs(delta) <= CLOSE_DURATION_S }
+  return { label: delta === 0 ? t("Same length") : `${delta > 0 ? "+" : "−"}${t("{count}s", { count: Math.abs(delta) })}`, close: Math.abs(delta) <= CLOSE_DURATION_S }
 }
 
 type LyricsPickerDialogProps = {
@@ -65,6 +66,7 @@ type LyricsPickerDialogProps = {
 
 /** Lets the user replace wrong lyrics, mark a track as having none, or go back to automatic. */
 export function LyricsPickerDialog({ open, onOpenChange, track, currentRecordId }: LyricsPickerDialogProps) {
+  useLang()
   const [editorOpen, setEditorOpen] = useState(false)
   return (
     <>
@@ -75,9 +77,9 @@ export function LyricsPickerDialog({ open, onOpenChange, track, currentRecordId 
         className="flex max-h-[85svh] flex-col sm:max-w-lg"
       >
         <DialogHeader>
-          <DialogTitle>Choose lyrics</DialogTitle>
+          <DialogTitle>{t("Choose lyrics")}</DialogTitle>
           <DialogDescription className="truncate">
-            For “{track.title}” · {formatDuration(track.duration)}
+            {t("For “{title}”", { title: track.title })} · {formatDuration(track.duration)}
           </DialogDescription>
         </DialogHeader>
         {open ? (
@@ -110,6 +112,7 @@ function PickerBody({
   onDone: () => void
   onEdit: () => void
 }) {
+  useLang()
   const { setTrackLyrics, setTrackLyricsFile } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState(() => initialQuery(track))
@@ -136,8 +139,8 @@ function PickerBody({
       (cause: unknown) => {
         const message =
           cause instanceof LyricsRateLimitedError
-            ? "LRCLIB is busy right now. Try again in a moment."
-            : "Could not search lyrics. Check your connection and try again."
+            ? t("LRCLIB is busy right now. Try again in a moment.")
+            : t("Could not search lyrics. Check your connection and try again.")
         if (!stale) setSearch({ query: submitted, state: { status: "error", message } })
       }
     )
@@ -167,7 +170,7 @@ function PickerBody({
       notify.success(message)
       onDone()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not save the lyrics choice")
+      notify.error(cause instanceof Error ? cause.message : t("Could not save the lyrics choice"))
     } finally {
       setSaving(false)
     }
@@ -185,10 +188,10 @@ function PickerBody({
     setSaving(true)
     try {
       await setTrackLyricsFile(track.id, file)
-      notify.success("Lyrics file saved")
+      notify.success(t("Lyrics file saved"))
       onDone()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not save the lyrics file")
+      notify.error(cause instanceof Error ? cause.message : t("Could not save the lyrics file"))
     } finally {
       setSaving(false)
     }
@@ -198,10 +201,10 @@ function PickerBody({
     setSaving(true)
     try {
       await setTrackLyricsFile(track.id, null)
-      notify.success("Lyrics file removed")
+      notify.success(t("Lyrics file removed"))
       onDone()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not remove the lyrics file")
+      notify.error(cause instanceof Error ? cause.message : t("Could not remove the lyrics file"))
     } finally {
       setSaving(false)
     }
@@ -210,7 +213,7 @@ function PickerBody({
   function applySelected() {
     if (!selected) return
     rememberLyricsRecord(selected)
-    void save({ lrclibId: selected.id, pinned: true }, "Lyrics updated")
+    void save({ lrclibId: selected.id, pinned: true }, t("Lyrics updated"))
   }
 
   return (
@@ -220,11 +223,11 @@ function PickerBody({
       <div className="shrink-0 space-y-2 rounded-lg border p-3">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div className="min-w-0">
-            <p className="text-sm font-medium">Your own lyrics</p>
+            <p className="text-sm font-medium">{t("Your own lyrics")}</p>
             <p className="text-xs text-muted-foreground">
               {track.hasLyricsFile
-                ? "In use now. They replace anything found on LRCLIB."
-                : "Write or correct them here, or upload a .lrc or .txt file."}
+                ? t("In use now. They replace anything found on LRCLIB.")
+                : t("Write or correct them here, or upload a .lrc or .txt file.")}
             </p>
           </div>
           <input
@@ -240,7 +243,7 @@ function PickerBody({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Remove lyrics file"
+                aria-label={t("Remove lyrics file")}
                 disabled={saving}
                 onClick={() => void removeFile()}
               >
@@ -255,11 +258,11 @@ function PickerBody({
               onClick={() => fileRef.current?.click()}
             >
               <FileText />
-              {track.hasLyricsFile ? "Replace" : "Upload"}
+              {track.hasLyricsFile ? t("Replace") : t("Upload")}
             </Button>
             <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onEdit}>
               <PencilLine />
-              Edit
+              {t("Edit")}
             </Button>
           </div>
         </div>
@@ -271,7 +274,7 @@ function PickerBody({
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
-            aria-label="Search lyrics"
+            aria-label={t("Search lyrics")}
             value={query}
             maxLength={200}
             className="pl-9"
@@ -279,7 +282,7 @@ function PickerBody({
           />
         </div>
         <Button type="submit" variant="outline" disabled={!query.trim() || (state.status === "loading" && query.trim() === submitted)}>
-          Search
+          {t("Search")}
         </Button>
       </form>
 
@@ -287,7 +290,7 @@ function PickerBody({
         {state.status === "loading" ? (
           <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
-            Searching LRCLIB…
+            {t("Searching LRCLIB…")}
           </p>
         ) : state.status === "error" ? (
           <p role="alert" className="py-8 text-center text-sm text-muted-foreground">
@@ -295,10 +298,10 @@ function PickerBody({
           </p>
         ) : records.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            No lyrics found. Try other words, like just the song title.
+            {t("No lyrics found. Try other words, like just the song title.")}
           </p>
         ) : (
-          <ul role="listbox" aria-label="Lyrics results" className="flex flex-col gap-1">
+          <ul role="listbox" aria-label={t("Lyrics results")} className="flex flex-col gap-1">
             {records.map((record) => {
               const delta = durationDelta(record, track)
               const active = record.id === selectedId
@@ -319,19 +322,19 @@ function PickerBody({
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         <Badge variant="secondary">
-                          {record.instrumental ? "Instrumental" : record.syncedLyrics ? "Synced" : "Plain"}
+                          {record.instrumental ? t("Instrumental") : record.syncedLyrics ? t("Synced") : t("Plain")}
                         </Badge>
                         {delta ? (
                           <Badge
                             variant="outline"
                             className={cn(!delta.close && "border-amber-500/50 text-amber-700 dark:text-amber-400")}
-                            title="Length compared with this track"
+                            title={t("Length compared with this track")}
                           >
                             {delta.label}
                           </Badge>
                         ) : null}
                         {record.id === currentRecordId ? (
-                          <span className="text-[11px] text-muted-foreground">Current</span>
+                          <span className="text-[11px] text-muted-foreground">{t("Current")}</span>
                         ) : null}
                       </div>
                     </div>
@@ -363,18 +366,18 @@ function PickerBody({
               type="button"
               variant="ghost"
               disabled={saving}
-              onClick={() => void save({ lrclibId: null, pinned: false }, "Lyrics set back to automatic")}
+              onClick={() => void save({ lrclibId: null, pinned: false }, t("Lyrics set back to automatic"))}
             >
-              Reset to automatic
+              {t("Reset to automatic")}
             </Button>
           ) : null}
           <Button
             type="button"
             variant="ghost"
             disabled={saving}
-            onClick={() => void save({ lrclibId: null, pinned: true }, "Marked as having no lyrics")}
+            onClick={() => void save({ lrclibId: null, pinned: true }, t("Marked as having no lyrics"))}
           >
-            No lyrics
+            {t("No lyrics")}
           </Button>
         </div>
         <Button
@@ -382,7 +385,7 @@ function PickerBody({
           disabled={!selected || saving || (selected.id === currentRecordId && track.lyricsPinned)}
           onClick={applySelected}
         >
-          {saving ? "Saving..." : "Use these lyrics"}
+          {saving ? t("Saving...") : t("Use these lyrics")}
         </Button>
       </DialogFooter>
     </div>

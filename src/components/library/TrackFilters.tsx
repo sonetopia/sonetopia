@@ -9,14 +9,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { KIND_OPTIONS, type AudioKind } from "@/lib/library"
+import { kindOptions, type AudioKind } from "@/lib/library"
+import { t, useLang, type Message } from "@/lib/i18n"
 
 export type KindFilter = AudioKind | "all"
 export type SortKey = "recent" | "title" | "artist" | "duration"
 
-export const KIND_ITEMS = [{ value: "all", label: "All types" }, ...KIND_OPTIONS]
-
-const SORT_ITEMS = [
+const SORT_ITEMS: { value: SortKey; label: Message }[] = [
   { value: "recent", label: "Newest" },
   { value: "title", label: "Title A-Z" },
   { value: "artist", label: "Artist A-Z" },
@@ -42,6 +41,10 @@ export function TrackFilters({
   onSortChange,
   resultCount,
 }: TrackFiltersProps) {
+  useLang()
+  const kindItems = [{ value: "all", label: t("All types") }, ...kindOptions()]
+  const sortItems = SORT_ITEMS.map((item) => ({ ...item, label: t(item.label) }))
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative basis-full sm:min-w-52 sm:flex-1">
@@ -49,8 +52,8 @@ export function TrackFilters({
         <Input
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Search title, artist, or album"
-          aria-label="Search audio"
+          placeholder={t("Search title, artist, or album")}
+          aria-label={t("Search audio")}
           className="pl-8"
         />
         {query ? (
@@ -58,7 +61,7 @@ export function TrackFilters({
             variant="ghost"
             size="icon-xs"
             className="absolute inset-y-0 right-1.5 z-10 my-auto"
-            aria-label="Clear search"
+            aria-label={t("Clear search")}
             onClick={() => onQueryChange("")}
           >
             <X />
@@ -67,19 +70,19 @@ export function TrackFilters({
       </div>
 
       <Select
-        items={KIND_ITEMS}
+        items={kindItems}
         value={kind}
         onValueChange={(value) => onKindChange(value as KindFilter)}
       >
         <SelectTrigger
-          aria-label="Filter by audio type"
+          aria-label={t("Filter by audio type")}
           className="min-w-0 flex-1 basis-0 sm:flex-none sm:basis-auto"
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {KIND_ITEMS.map((item) => (
+            {kindItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>
@@ -89,19 +92,19 @@ export function TrackFilters({
       </Select>
 
       <Select
-        items={SORT_ITEMS}
+        items={sortItems}
         value={sort}
         onValueChange={(value) => onSortChange(value as SortKey)}
       >
         <SelectTrigger
-          aria-label="Sort audio"
+          aria-label={t("Sort audio")}
           className="min-w-0 flex-1 basis-0 sm:flex-none sm:basis-auto"
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {SORT_ITEMS.map((item) => (
+            {sortItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>
@@ -111,7 +114,7 @@ export function TrackFilters({
       </Select>
 
       <span className="min-w-0 flex-1 basis-0 text-center text-xs sm:flex-none sm:basis-auto border h-8 rounded-lg px-3 py-1 flex items-center justify-center">
-        {resultCount} tracks
+        {t("{count} audio", { count: resultCount })}
       </span>
     </div>
   )

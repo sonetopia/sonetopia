@@ -8,15 +8,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { usePlayer } from "@/components/player/PlayerProvider"
+import { t, useLang } from "@/lib/i18n"
 
 export function QueueTrackActions({ index, isLast }: { index: number; isLast: boolean }) {
+  useLang()
   const { jumpTo, moveInQueue, removeFromQueue } = usePlayer()
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="icon-sm" aria-label={`Actions for queue item ${index + 1}`} />
+          <Button variant="ghost" size="icon-sm" aria-label={t("Actions for queue item {position}", { position: index + 1 })} />
         }
       >
         <MoreHorizontal />
@@ -24,20 +26,20 @@ export function QueueTrackActions({ index, isLast }: { index: number; isLast: bo
       <DropdownMenuContent align="end" className="w-45" sideOffset={4}>
         <DropdownMenuItem onClick={() => jumpTo(index)}>
           <Play />
-          Play now
+          {t("Play now")}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={index === 0} onClick={() => moveInQueue(index, -1)}>
           <ArrowUp />
-          Move up
+          {t("Move up")}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={isLast} onClick={() => moveInQueue(index, 1)}>
           <ArrowDown />
-          Move down
+          {t("Move down")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => removeFromQueue(index)}>
           <Trash2 />
-          Remove from queue
+          {t("Remove from queue")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

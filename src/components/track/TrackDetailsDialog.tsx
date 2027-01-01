@@ -17,8 +17,9 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { AUDIO_KINDS, formatDuration, type Track } from "@/lib/library"
+import { artistName, AUDIO_KINDS, formatDuration, type Track } from "@/lib/library"
 import { formatDateTime } from "@/lib/dates"
+import { t, useLang } from "@/lib/i18n"
 
 const SNAP_POINTS = [0.4, 1]
 
@@ -43,13 +44,14 @@ type DetailState = {
 }
 
 function formatBytes(bytes?: number | null) {
-  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "Not set"
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return t("Not set")
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDialogProps) {
+  useLang()
   const isMobile = useIsMobile()
   const [loaded, setLoaded] = useState<DetailState | null>(null)
   const [snapPoint, setSnapPoint] = useState<number | string | null>(SNAP_POINTS[0])
@@ -65,7 +67,7 @@ export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDi
       .catch((cause: unknown) => {
         if (!cancelled) {
           setLoaded({ id: track.id, detail: null })
-          notify.error(cause instanceof Error ? cause.message : "Could not load details")
+          notify.error(cause instanceof Error ? cause.message : t("Could not load details"))
         }
       })
 
@@ -87,16 +89,16 @@ export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDi
 
   const artist = detail ? detail.author?.trim() || track.artist : track.artist
   const rows: { label: string; value: string }[] = [
-    { label: "Title", value: (detail?.title ?? track.title) || "Not set" },
-    { label: "Artist", value: artist || "Unknown artist" },
-    { label: "Album", value: detail?.album?.trim() || track.album || "Not set" },
-    { label: "Year", value: detail?.year != null ? String(detail.year) : "Not set" },
-    { label: "Type", value: AUDIO_KINDS[track.kind].label },
-    { label: "Duration", value: formatDuration(detail?.duration ?? track.duration) },
-    { label: "File size", value: formatBytes(detail?.fileSize) },
-    { label: "Format", value: detail?.mimeType || "Not set" },
-    { label: "Added", value: formatDateTime(detail?.createdAt ?? track.addedAt) ?? "Not set" },
-    { label: "Updated", value: formatDateTime(detail?.updatedAt) ?? "Not set" },
+    { label: t("Title"), value: (detail?.title ?? track.title) || t("Not set") },
+    { label: t("Artist"), value: artistName(artist) },
+    { label: t("Album"), value: detail?.album?.trim() || track.album || t("Not set") },
+    { label: t("Year"), value: detail?.year != null ? String(detail.year) : t("Not set") },
+    { label: t("Type"), value: t(AUDIO_KINDS[track.kind].label) },
+    { label: t("Duration"), value: formatDuration(detail?.duration ?? track.duration) },
+    { label: t("File size"), value: formatBytes(detail?.fileSize) },
+    { label: t("Format"), value: detail?.mimeType || t("Not set") },
+    { label: t("Added"), value: formatDateTime(detail?.createdAt ?? track.addedAt) ?? t("Not set") },
+    { label: t("Updated"), value: formatDateTime(detail?.updatedAt) ?? t("Not set") },
   ]
 
   const summary = (
@@ -104,7 +106,7 @@ export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDi
       <AudioCover track={track} className="size-12 rounded-lg" />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{track.title}</p>
-        <p className="truncate text-xs text-muted-foreground">{artist || "Unknown artist"}</p>
+        <p className="truncate text-xs text-muted-foreground">{artistName(artist)}</p>
       </div>
     </div>
   )
@@ -131,8 +133,8 @@ export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDi
       >
         <DrawerContent showCloseButton={false} className={SHEET_CLASS}>
           <DrawerHeader>
-            <DrawerTitle>Track details</DrawerTitle>
-            <DrawerDescription className="sr-only">Details for {track.title}</DrawerDescription>
+            <DrawerTitle>{t("Audio details")}</DrawerTitle>
+            <DrawerDescription className="sr-only">{t("Details for {title}", { title: track.title })}</DrawerDescription>
             {summary}
           </DrawerHeader>
           {body}
@@ -145,8 +147,8 @@ export function TrackDetailsDialog({ track, open, onOpenChange }: TrackDetailsDi
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Track details</DialogTitle>
-          <DialogDescription className="sr-only">Details for {track.title}</DialogDescription>
+          <DialogTitle>{t("Audio details")}</DialogTitle>
+          <DialogDescription className="sr-only">{t("Details for {title}", { title: track.title })}</DialogDescription>
           {summary}
         </DialogHeader>
         {body}

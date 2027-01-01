@@ -2,13 +2,16 @@ import { Link, Outlet } from "react-router-dom"
 import { ArrowRight, Heart, Moon, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InstallButton } from "@/components/install/InstallApp"
+import { LanguageButton } from "@/components/i18n/LanguageMenu"
 import { Brand } from "@/components/shared"
 import { GithubMark } from "@/components/shared/GithubMark"
 import { useTheme } from "@/lib/theme"
 import { useSupport } from "@/components/support/SupportDialog"
 import { GITHUB_URL } from "@/lib/support"
+import { t, useLang } from "@/lib/i18n"
 
 export function PublicShell() {
+  useLang()
   const { dark, toggle } = useTheme()
   const { openSupport } = useSupport()
 
@@ -22,14 +25,15 @@ export function PublicShell() {
             <Button
               variant="ghost"
               size="icon-lg"
-              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={dark ? t("Switch to light mode") : t("Switch to dark mode")}
               onClick={toggle}
             >
               {dark ? <Sun /> : <Moon />}
             </Button>
+            <LanguageButton />
             {/* no avatar here: it sits beside "Go to app", so it shares that button's shape */}
             <InstallButton shape="default" />
-            <Button render={<Link to="/" />}>Go to app <ArrowRight /></Button>
+            <Button render={<Link to="/" />}>{t("Go to app")} <ArrowRight className="max-[359px]:hidden" /></Button>
           </div>
         </div>
       </header>
@@ -57,7 +61,7 @@ export function PublicShell() {
               className="flex items-center gap-1.5 whitespace-nowrap hover:text-foreground"
             >
               <Heart className="size-3.5" />
-              Support this project
+              {t("Support this project")}
             </button>
           </div>
         </div>

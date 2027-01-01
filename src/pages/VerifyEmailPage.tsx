@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { t, useLang } from "@/lib/i18n"
 
 type VerifyState =
   | { status: "loading" }
@@ -18,6 +19,7 @@ type VerifyState =
   | { status: "error"; message: string }
 
 export function VerifyEmailPage() {
+  useLang()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { openAuth } = useAuthDialog()
@@ -25,7 +27,7 @@ export function VerifyEmailPage() {
   const [state, setState] = useState<VerifyState>(() =>
     token
       ? { status: "loading" }
-      : { status: "error", message: "The verification token is missing from this link." }
+      : { status: "error", message: t("The verification token is missing from this link.") }
   )
 
   useEffect(() => {
@@ -33,8 +35,8 @@ export function VerifyEmailPage() {
 
     let cancelled = false
     verifyEmail(token)
-      .then((message) => {
-        if (!cancelled) setState({ status: "success", message })
+      .then(() => {
+        if (!cancelled) setState({ status: "success", message: t("Your email is verified. You can sign in now.") })
       })
       .catch((cause: unknown) => {
         if (cancelled) return
@@ -43,7 +45,7 @@ export function VerifyEmailPage() {
           message:
             cause instanceof Error
               ? cause.message
-              : "We could not verify your email. Please request a new link.",
+              : t("We could not verify your email. Please request a new link."),
         })
       })
 
@@ -70,14 +72,14 @@ export function VerifyEmailPage() {
           </span>
           <CardTitle>
             {loading
-              ? "Verifying your email"
+              ? t("Verifying your email")
               : success
-                ? "Email verified"
-                : "Verification failed"}
+                ? t("Email verified")
+                : t("Verification failed")}
           </CardTitle>
           <CardDescription>
             {loading
-              ? "Hang tight while we confirm your email address."
+              ? t("Hang tight while we confirm your email address.")
               : state.message}
           </CardDescription>
         </CardHeader>
@@ -90,12 +92,12 @@ export function VerifyEmailPage() {
                 openAuth("sign-in")
               }}
             >
-              {success ? "Continue to sign in" : "Back to sign in"}
+              {success ? t("Continue to sign in") : t("Back to sign in")}
               <ArrowRight />
             </Button>
             {success ? null : (
               <p className="text-center text-xs leading-5 text-muted-foreground">
-                Open the sign-in dialog to request a new verification email.
+                {t("Open the sign-in dialog to request a new verification email.")}
               </p>
             )}
           </CardContent>

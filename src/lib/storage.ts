@@ -1,4 +1,5 @@
 import { announceSupport } from "@/lib/support"
+import { t } from "@/lib/i18n"
 
 export type StorageUsage = {
   usedBytes: number
@@ -36,7 +37,7 @@ function extensionOf(name: string) {
 }
 
 export function formatBytes(bytes?: number | null) {
-  if (bytes == null) return "Unknown"
+  if (bytes == null) return t("Unknown")
   if (bytes <= 0) return "0 B"
 
   let value = bytes
@@ -49,14 +50,14 @@ export function formatBytes(bytes?: number | null) {
 }
 
 export function audioFileError(file: File) {
-  if (file.size === 0) return `${file.name} - file is empty`
+  if (file.size === 0) return t("{name} - file is empty", { name: file.name })
   if (
     !AUDIO_MIME_TYPES.has(file.type.toLowerCase()) ||
     !AUDIO_EXTENSIONS.has(extensionOf(file.name))
   ) {
-    return `${file.name} - use an MP3, M4A, WAV, or OGG audio file`
+    return t("{name} - use an MP3, M4A, WAV, or OGG audio file", { name: file.name })
   }
-  if (file.size > MAX_AUDIO_BYTES) return `${file.name} - larger than 100 MB`
+  if (file.size > MAX_AUDIO_BYTES) return t("{name} - larger than 100 MB", { name: file.name })
   return null
 }
 
@@ -65,21 +66,21 @@ export function coverFileError(file: File) {
     !COVER_MIME_TYPES.has(file.type.toLowerCase()) ||
     !COVER_EXTENSIONS.has(extensionOf(file.name))
   ) {
-    return `${file.name} - use a JPEG, PNG, or WebP image`
+    return t("{name} - use a JPEG, PNG, or WebP image", { name: file.name })
   }
-  if (file.size > MAX_COVER_BYTES) return `${file.name} - larger than 1 MB`
+  if (file.size > MAX_COVER_BYTES) return t("{name} - larger than 1 MB", { name: file.name })
   return null
 }
 
 export const LYRICS_ACCEPT = ".lrc,.txt"
 
 export function lyricsFileError(file: File) {
-  if (file.size === 0) return `${file.name} - file is empty`
+  if (file.size === 0) return t("{name} - file is empty", { name: file.name })
   const extension = extensionOf(file.name)
   if (extension !== "lrc" && extension !== "txt") {
-    return `${file.name} - use a .lrc or .txt file`
+    return t("{name} - use a .lrc or .txt file", { name: file.name })
   }
-  if (file.size > MAX_LYRICS_BYTES) return `${file.name} - larger than 256 KB`
+  if (file.size > MAX_LYRICS_BYTES) return t("{name} - larger than 256 KB", { name: file.name })
   return null
 }
 
@@ -93,5 +94,8 @@ export function storageQuotaError(usage: StorageUsage, neededBytes: number) {
   // Running out of room is also a moment to explain, kindly, why and how to help.
   announceSupport("storage")
 
-  return `Not enough storage. This upload needs ${formatBytes(neededBytes)}, but only ${formatBytes(remaining)} is available.`
+  return t("Not enough storage. This upload needs {needed}, but only {remaining} is available.", {
+    needed: formatBytes(neededBytes),
+    remaining: formatBytes(remaining),
+  })
 }

@@ -45,6 +45,7 @@ import {
   uploadPlaylistCover,
   type PlaylistResponse,
 } from "@/api/playlists"
+import { t, useLang, type Message } from "@/lib/i18n"
 
 
 export type AudioKind =
@@ -87,7 +88,7 @@ export type Playlist = {
 
 export const AUDIO_KINDS: Record<
   AudioKind,
-  { label: string; icon: LucideIcon; cover: string }
+  { label: Message; icon: LucideIcon; cover: string }
 > = {
   music: {
     label: "Music",
@@ -121,10 +122,18 @@ export const AUDIO_KINDS: Record<
   },
 }
 
-export const KIND_OPTIONS = Object.entries(AUDIO_KINDS).map(([value, meta]) => ({
-  value: value as AudioKind,
-  label: meta.label,
-}))
+/** The kinds for a select, in the chosen language. */
+export const kindOptions = () =>
+  Object.entries(AUDIO_KINDS).map(([value, meta]) => ({
+    value: value as AudioKind,
+    label: t(meta.label),
+  }))
+
+const UNKNOWN_ARTIST: Message = "Unknown artist"
+
+/** The artist as shown to the user; tracks without one keep the English text in the data. */
+export const artistName = (artist: string) =>
+  !artist || artist === UNKNOWN_ARTIST ? t(UNKNOWN_ARTIST) : artist
 
 /** `m:ss`, or `h:mm:ss` once the duration passes 59 minutes. */
 export function formatDuration(seconds?: number) {
@@ -139,8 +148,11 @@ export function formatDuration(seconds?: number) {
 
 export function formatTotalDuration(tracks: Track[]) {
   const seconds = tracks.reduce((sum, track) => sum + (track.duration || 0), 0)
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min`
-  return `${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min`
+  if (seconds < 3600) return t("{count} min", { count: Math.round(seconds / 60) })
+  return t("{hours} h {minutes} min", {
+    hours: Math.floor(seconds / 3600),
+    minutes: Math.round((seconds % 3600) / 60),
+  })
 }
 
 const AUDIO_KIND_VALUES = Object.keys(AUDIO_KINDS) as AudioKind[]
@@ -154,7 +166,7 @@ function trackFromDetail(audio: AudioResponse): Track {
   return {
     id: audio.id,
     title: audio.title,
-    artist: audio.author?.trim() || "Unknown artist",
+    artist: audio.author?.trim() || UNKNOWN_ARTIST,
     album: audio.album?.trim() ?? "",
     kind: toAudioKind(audio.type),
     duration: audio.duration ?? 0,
@@ -233,6 +245,7 @@ type LibraryValue = {
 const LibraryContext = createContext<LibraryValue | null>(null)
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
+  useLang()
   const { user } = useAuth()
   const userId = user?.id
   const [tracks, setTracks] = useState<Track[]>([])
@@ -264,7 +277,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         if (cancelled) return
         setTracks([])
         setPlaylists([])
-        setError(cause instanceof Error ? cause.message : "Failed to load your library")
+        setError(cause instanceof Error ? cause.message : t("Failed to load your library"))
       })
       .finally(() => {
         if (!cancelled) setLoadedUserId(userId)
@@ -294,7 +307,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         created.push(track)
         setTracks((prev) => [track, ...prev])
       } catch (cause) {
-        failures.push(`${input.title}: ${cause instanceof Error ? cause.message : "upload failed"}`)
+        failures.push(`${input.title}: ${cause instanceof Error ? cause.message : t("upload failed")}`)
       }
     }
     if (failures.length > 0) throw new Error(failures.join("; "))

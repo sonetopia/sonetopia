@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { COVER_ACCEPT, coverFileError } from "@/lib/storage"
+import { t, useLang } from "@/lib/i18n"
 
 export type PlaylistFormValues = {
   name: string
@@ -35,9 +36,10 @@ export function PlaylistForm({
   trigger,
   initial,
   hasCover = false,
-  submitLabel = "Save",
+  submitLabel = t("Save"),
   onSubmit,
 }: PlaylistFormProps) {
+  useLang()
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState<PlaylistFormValues>(
     initial ?? { name: "" }
@@ -63,7 +65,7 @@ export function PlaylistForm({
       await onSubmit({ ...values, name: values.name.trim() })
       setOpen(false)
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not save the playlist")
+      notify.error(cause instanceof Error ? cause.message : t("Could not save the playlist"))
     } finally {
       setSaving(false)
     }
@@ -91,11 +93,11 @@ export function PlaylistForm({
       <DialogTrigger render={trigger} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{initial ? "Edit playlist" : "New playlist"}</DialogTitle>
+          <DialogTitle>{initial ? t("Edit playlist") : t("New playlist")}</DialogTitle>
         </DialogHeader>
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
           <Field>
-            <FieldLabel htmlFor="playlist-name">Name</FieldLabel>
+            <FieldLabel htmlFor="playlist-name">{t("Name")}</FieldLabel>
             <Input
               id="playlist-name"
               value={values.name}
@@ -109,7 +111,7 @@ export function PlaylistForm({
 
           {initial ? (
             <Field>
-              <FieldLabel htmlFor="playlist-cover">Cover image</FieldLabel>
+              <FieldLabel htmlFor="playlist-cover">{t("Cover image")}</FieldLabel>
               <input
                 id="playlist-cover"
                 ref={coverRef}
@@ -126,7 +128,7 @@ export function PlaylistForm({
                   onClick={() => coverRef.current?.click()}
                 >
                   <ImagePlus />
-                  {cover ? "Change cover" : hasCover ? "Replace cover" : "Add cover"}
+                  {cover ? t("Change cover") : hasCover ? t("Replace cover") : t("Add cover")}
                 </Button>
                 <span
                   className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
@@ -135,17 +137,17 @@ export function PlaylistForm({
                   {cover
                     ? cover.name
                     : cover === null
-                      ? "The cover will be removed"
+                      ? t("The cover will be removed")
                       : hasCover
-                        ? "Leave empty to keep the current cover"
-                        : "Made from the covers of its tracks"}
+                        ? t("Leave empty to keep the current cover")
+                        : t("Made from the covers of its audio")}
                 </span>
                 {cover ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Discard the chosen cover"
+                    aria-label={t("Discard the chosen cover")}
                     disabled={saving}
                     onClick={() => setCover(undefined)}
                   >
@@ -156,7 +158,7 @@ export function PlaylistForm({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={cover === null ? "Keep the current cover" : "Remove the cover"}
+                    aria-label={cover === null ? t("Keep the current cover") : t("Remove the cover")}
                     disabled={saving}
                     onClick={() => setCover(cover === null ? undefined : null)}
                   >
@@ -174,10 +176,10 @@ export function PlaylistForm({
               disabled={saving}
               onClick={() => setOpen(false)}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!isValid || saving}>
-              {saving ? "Saving..." : submitLabel}
+              {saving ? t("Saving...") : submitLabel}
             </Button>
           </DialogFooter>
         </form>

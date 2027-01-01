@@ -19,6 +19,7 @@ import {
   minutesUntil,
   nextClockTime,
 } from "@/lib/sleep-timer"
+import { t, useLang } from "@/lib/i18n"
 
 export type SleepTimerTab = "duration" | "clock"
 
@@ -49,12 +50,13 @@ export function SleepTimerDialog({
   onClose,
   onConfirm,
 }: SleepTimerDialogProps) {
+  useLang()
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Sleep timer</DialogTitle>
-          <DialogDescription>Choose how long to keep playing, or when to stop.</DialogDescription>
+          <DialogTitle>{t("Sleep timer")}</DialogTitle>
+          <DialogDescription>{t("Choose how long to keep playing, or when to stop.")}</DialogDescription>
         </DialogHeader>
         <SleepTimerForm
           key={session}
@@ -79,6 +81,7 @@ function SleepTimerForm({
   onCancel: () => void
   onConfirm: (minutes: number) => void
 }) {
+  useLang()
   // Both tabs keep their input while the user switches between them.
   const [hours, setHours] = useState("0")
   const [minutes, setMinutes] = useState("30")
@@ -95,11 +98,11 @@ function SleepTimerForm({
   const durationTotal = durationHours * 60 + durationMinutes
   const durationError =
     Number.isNaN(durationTotal) || durationMinutes > 59
-      ? "Enter whole hours and minutes (0–59)."
+      ? t("Enter whole hours and minutes (0–59).")
       : durationTotal < 1
-        ? "Set at least one minute."
+        ? t("Set at least one minute.")
         : durationTotal > MAX_SLEEP_MINUTES
-          ? "The timer can run for at most 24 hours."
+          ? t("The timer can run for at most 24 hours.")
           : null
 
   const clockTarget = nextClockTime(clock, now)
@@ -110,10 +113,12 @@ function SleepTimerForm({
   const preview =
     tab === "duration"
       ? durationError ??
-        `Stops at ${formatClock(new Date(now.getTime() + durationTotal * 60_000))}`
+        t("Stops at {time}", { time: formatClock(new Date(now.getTime() + durationTotal * 60_000)) })
       : clockMinutes === null
-        ? "Pick a time."
-        : `Stops in ${describeMinutes(clockMinutes)}${tomorrow ? " (tomorrow)" : ""}`
+        ? t("Pick a time.")
+        : t(tomorrow ? "Stops in {duration} (tomorrow)" : "Stops in {duration}", {
+            duration: describeMinutes(clockMinutes),
+          })
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -130,17 +135,17 @@ function SleepTimerForm({
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
       <SegmentedControl
-        aria-label="Timer type"
+        aria-label={t("Timer type")}
         value={tab}
         onValueChange={onTabChange}
-        options={TABS}
+        options={TABS.map((item) => ({ ...item, label: t(item.label) }))}
         className="flex w-full"
       />
 
       {tab === "duration" ? (
         <div className="grid grid-cols-2 gap-3">
           <Field>
-            <FieldLabel htmlFor="sleep-hours">Hours</FieldLabel>
+            <FieldLabel htmlFor="sleep-hours">{t("Hours")}</FieldLabel>
             <Input
               id="sleep-hours"
               type="number"
@@ -152,7 +157,7 @@ function SleepTimerForm({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="sleep-minutes">Minutes</FieldLabel>
+            <FieldLabel htmlFor="sleep-minutes">{t("Minutes")}</FieldLabel>
             <Input
               id="sleep-minutes"
               type="number"
@@ -167,7 +172,7 @@ function SleepTimerForm({
         </div>
       ) : (
         <Field>
-          <FieldLabel htmlFor="sleep-clock">Stop playback at</FieldLabel>
+          <FieldLabel htmlFor="sleep-clock">{t("Stop playback at")}</FieldLabel>
           <Input
             id="sleep-clock"
             type="time"
@@ -187,10 +192,10 @@ function SleepTimerForm({
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" disabled={!valid}>
-          Start timer
+          {t("Start timer")}
         </Button>
       </DialogFooter>
     </form>

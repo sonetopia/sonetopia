@@ -33,6 +33,7 @@ import {
 import type { Track } from "@/lib/library"
 import { getLyrics, parseLrc } from "@/lib/lyrics"
 import { formatBytes } from "@/lib/storage"
+import { t, useLang } from "@/lib/i18n"
 
 type FileKey = "audio" | "cover" | "lyrics"
 
@@ -70,11 +71,11 @@ function offersMp3(audio: AudioResponse | null) {
 async function audioItem(track: Track, base: string, format: AudioFormat): Promise<Item> {
   const audio = await getAudio(track.id)
   const url = mediaUrl(audio.signedUrl)
-  if (!url) throw new Error("Could not resolve the audio URL")
+  if (!url) throw new Error(t("Could not resolve the audio URL"))
   const asMp3 = format === "mp3" && offersMp3(audio)
   const response = await fetch(asMp3 ? `${url}&format=mp3` : url)
   if (!response.ok) {
-    throw new Error(asMp3 ? "Could not convert the audio to MP3" : "Could not download the audio")
+    throw new Error(asMp3 ? t("Could not convert the audio to MP3") : t("Could not download the audio"))
   }
   const blob = await response.blob()
   if (asMp3) return { name: `${base}.mp3`, blob }
@@ -83,9 +84,9 @@ async function audioItem(track: Track, base: string, format: AudioFormat): Promi
 
 async function coverItem(track: Track, base: string): Promise<Item> {
   const cover = await getAudioCover(track.id)
-  if (!cover.signedUrl) throw new Error("Could not find the cover")
+  if (!cover.signedUrl) throw new Error(t("Could not find the cover"))
   const blob = await fetchCoverBlob(cover.signedUrl)
-  if (!blob) throw new Error("Could not download the cover")
+  if (!blob) throw new Error(t("Could not download the cover"))
   return { name: `${base}.${extensionForMime(cover.mimeType ?? blob.type, "jpg")}`, blob }
 }
 
@@ -107,11 +108,12 @@ async function lyricsItem(track: Track, base: string): Promise<Item | null> {
 }
 
 export function TrackDownloadDialog({ track, open, onOpenChange }: TrackDownloadDialogProps) {
+  useLang()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Download</DialogTitle>
+          <DialogTitle>{t("Download")}</DialogTitle>
           <DialogDescription className="truncate">{track.title}</DialogDescription>
         </DialogHeader>
         {open ? <DownloadBody track={track} onDone={() => onOpenChange(false)} /> : null}
@@ -121,6 +123,7 @@ export function TrackDownloadDialog({ track, open, onOpenChange }: TrackDownload
 }
 
 function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
+  useLang()
   const files = availableFiles(track)
   const [selected, setSelected] = useState<Set<FileKey>>(() => new Set(files))
   const [busy, setBusy] = useState(false)
@@ -151,22 +154,22 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
   const rows: { key: FileKey; label: string; detail: string }[] = [
     {
       key: "audio",
-      label: "Audio",
+      label: t("Audio"),
       detail: [asMp3 ? "MP3" : extensionForMime(audio?.mimeType, "").toUpperCase(), audioSize && formatBytes(audioSize)]
         .filter(Boolean)
         .join(" · "),
     },
     {
       key: "cover",
-      label: "Cover",
+      label: t("Cover"),
       detail: [extensionForMime(cover?.mimeType, "").toUpperCase(), cover?.fileSize != null && formatBytes(cover.fileSize)]
         .filter(Boolean)
         .join(" · "),
     },
     {
       key: "lyrics",
-      label: "Lyrics",
-      detail: track.hasLyricsFile ? "Your lyrics file" : "LRC from LRCLIB",
+      label: t("Lyrics"),
+      detail: track.hasLyricsFile ? t("Your lyrics file") : t("LRC from LRCLIB"),
     },
   ]
 
@@ -193,7 +196,7 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
         if (lyrics) items.push(lyrics)
         else missingLyrics = true
       }
-      if (items.length === 0) throw new Error("There are no lyrics to download for this audio")
+      if (items.length === 0) throw new Error(t("There are no lyrics to download for this audio"))
 
       if (items.length === 1) {
         saveBlob(items[0].blob, items[0].name)
@@ -206,10 +209,10 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
         )
         saveBlob(new Blob([zipFiles(data)], { type: "application/zip" }), `${base}.zip`)
       }
-      if (missingLyrics) notify.success("Downloaded", "No lyrics were found, so they are not included.")
+      if (missingLyrics) notify.success(t("Downloaded"), t("No lyrics were found, so they are not included."))
       onDone()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Download failed")
+      notify.error(cause instanceof Error ? cause.message : t("Download failed"))
     } finally {
       setBusy(false)
     }
@@ -238,7 +241,7 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
                 </div>
                 {row.key === "audio" && selected.has("audio") && offersMp3(audio) ? (
                   <SegmentedControl
-                    aria-label="Audio format"
+                    aria-label={t("Audio format")}
                     value={format}
                     onValueChange={setFormat}
                     options={AUDIO_FORMATS}
@@ -250,17 +253,17 @@ function DownloadBody({ track, onDone }: { track: Track; onDone: () => void }) {
             )
           })}
         {count > 1 ? (
-          <p className="text-xs text-muted-foreground">Several files are downloaded together as a .zip.</p>
+          <p className="text-xs text-muted-foreground">{t("Several files are downloaded together as a .zip.")}</p>
         ) : null}
       </div>
 
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button disabled={busy || count === 0} onClick={() => void download()}>
           {busy ? <LoaderCircle className="animate-spin" /> : <Download />}
-          {count > 1 ? "Download .zip" : "Download"}
+          {count > 1 ? t("Download .zip") : t("Download")}
         </Button>
       </DialogFooter>
     </>

@@ -13,6 +13,7 @@ import {
 } from "mediabunny"
 import { loudnessAt } from "@/lib/video-export/fade"
 import { guardExport } from "@/lib/video-export/guard"
+import { t } from "@/lib/i18n"
 
 const FPS = 30
 const AUDIO_BITRATE = 192_000
@@ -106,7 +107,7 @@ export async function renderClip({ canvas, bitrate, buffer, start, end, fade, dr
   } finally {
     guard.stop()
   }
-  if (!target.buffer) throw new Error("Export produced no file")
+  if (!target.buffer) throw new Error(t("Export produced no file"))
   onProgress(1)
   return new Blob([target.buffer], { type: "video/mp4" })
 }

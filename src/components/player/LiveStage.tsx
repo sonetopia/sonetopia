@@ -5,6 +5,7 @@ import { lineProgressAt, type AnimatedThemeId } from "@/lib/animated-lyrics"
 import type { Track } from "@/lib/library"
 import { activeLineIndex, type LyricLine } from "@/lib/lyrics"
 import { useSmoothPosition } from "@/lib/use-smooth-position"
+import { t } from "@/lib/i18n"
 
 /**
  * Owns the 60fps smoothed clock so only the stage re-renders every frame; themes that only
@@ -75,7 +76,7 @@ export class StageBoundary extends Component<
     if (!this.state.failed) return this.props.children
     return (
       <StageMessage>
-        <p>This theme does not work on this device.</p>
+        <p>{t("This theme does not work on this device.")}</p>
         {this.props.hint ? <p className="text-xs">{this.props.hint}</p> : null}
       </StageMessage>
     )

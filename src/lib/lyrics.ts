@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n"
 import { useEffect, useRef, useState } from "react"
 import { getAudioLyricsFile } from "@/api/audio"
 import type { Track } from "@/lib/library"
@@ -134,7 +135,7 @@ const DEFAULT_RETRY_AFTER_S = { 429: 30, 503: 1 } as const
 export class LyricsRateLimitedError extends Error {
   readonly retryAt: number
   constructor(retryAt: number) {
-    super("LRCLIB is busy right now")
+    super(t("LRCLIB is busy right now"))
     this.name = "LyricsRateLimitedError"
     this.retryAt = retryAt
   }
@@ -160,7 +161,7 @@ async function lrclib<T>(path: string): Promise<T | null> {
   if (response.status === 404) return null
   // under heavy load the network edge may answer with an HTML page
   if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) {
-    throw new Error(`Lyrics lookup failed (${response.status})`)
+    throw new Error(t("Lyrics lookup failed ({status})", { status: response.status }))
   }
   return (await response.json()) as T
 }

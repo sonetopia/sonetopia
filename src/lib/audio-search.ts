@@ -6,6 +6,7 @@ import {
   type SearchSource,
 } from "@/api/audio"
 import { SIGN_IN_REQUIRED_MESSAGE } from "@/lib/session"
+import { t, useLang } from "@/lib/i18n"
 
 export const SEARCH_PAGE_SIZE = 10
 
@@ -123,6 +124,7 @@ export function nextPageParams(state: SearchState) {
 }
 
 export function useAudioSearch() {
+  useLang()
   const [state, dispatch] = useReducer(searchReducer, initialSearchState)
   const stateRef = useRef(state)
   const controllerRef = useRef<AbortController | null>(null)
@@ -147,11 +149,11 @@ export function useAudioSearch() {
         dispatch({ type: "success", requestId, response })
       } catch (cause) {
         if (controller.signal.aborted) return
-        const message = cause instanceof Error ? cause.message : "Search failed"
+        const message = cause instanceof Error ? cause.message : t("Search failed")
         dispatch({
           type: "failure",
           requestId,
-          message: message === SIGN_IN_REQUIRED_MESSAGE ? null : message,
+          message: message === t(SIGN_IN_REQUIRED_MESSAGE) ? null : message,
         })
       }
     },

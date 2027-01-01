@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom"
 import { notify } from "@/components/ui/notification-toast"
 import { StageWindowContext, type StageWindow } from "@/lib/stage-window"
+import { t, useLang } from "@/lib/i18n"
 
 const FloatingStage = lazy(() =>
   import("@/components/player/FloatingStage").then((m) => ({ default: m.FloatingStage }))
@@ -66,6 +67,7 @@ async function dress(view: StageWindow) {
 
 /** Above the pages, so the window stays while someone looks around in the app. */
 export function FloatingLyricsProvider({ children }: { children: ReactNode }) {
+  useLang()
   const [view, setView] = useState<StageWindow | null>(null)
 
   const open = useCallback(async () => {
@@ -76,7 +78,7 @@ export function FloatingLyricsProvider({ children }: { children: ReactNode }) {
       await dress(next)
       if (!next.closed) setView(next)
     } catch {
-      notify.error("Could not open the floating window")
+      notify.error(t("Could not open the floating window"))
     }
   }, [])
 

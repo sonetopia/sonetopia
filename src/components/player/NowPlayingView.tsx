@@ -32,12 +32,13 @@ const AnimatedLyricsView = lazy(() =>
 import { useAnimatedTheme } from "@/hooks/use-animated-theme"
 import { exitFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { useCurrentLyrics } from "@/hooks/use-current-lyrics"
-import { formatDuration } from "@/lib/library"
+import { artistName, formatDuration } from "@/lib/library"
 import type { RepeatMode } from "@/lib/playback"
 import { isNowPlayingPanel } from "@/lib/routes"
 import { hasOpenOverlay } from "@/lib/shortcuts"
+import { t, useLang, type Message } from "@/lib/i18n"
 
-const REPEAT_LABEL: Record<RepeatMode, string> = {
+const REPEAT_LABEL: Record<RepeatMode, Message> = {
   off: "off",
   all: "all tracks",
   one: "this track",
@@ -59,6 +60,7 @@ const QUEUE_OVERSCAN = 6
 
 /** Full-screen player route. Audio is owned by PlayerProvider, so it keeps playing across navigation. */
 export function NowPlayingView() {
+  useLang()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { openShortcuts } = useShortcutsDialog()
@@ -200,7 +202,7 @@ export function NowPlayingView() {
 
   return (
     <div className="flex h-svh w-full flex-col overflow-hidden bg-background text-foreground">
-      <h1 className="sr-only">Now playing</h1>
+      <h1 className="sr-only">{t("Now playing")}</h1>
 
       <header className={cn("flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5", focusMode && "hidden")}>
         {/* Not a link: this page is the player, and the close button is the way out. */}
@@ -210,7 +212,7 @@ export function NowPlayingView() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Badge variant="outline" className="hidden sm:inline-flex">
-            {queue.length > 0 ? `${currentIndex + 1} of ${queue.length} in queue` : "Single track"}
+            {queue.length > 0 ? t("{position} of {total} in queue", { position: currentIndex + 1, total: queue.length }) : t("Single track")}
           </Badge>
           <ShareButton
             lyricsState={lyrics.state}
@@ -218,10 +220,10 @@ export function NowPlayingView() {
             onRetry={lyrics.retry}
             onMenuOpen={() => setShareMenuUsed(true)}
           />
-          <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts" onClick={openShortcuts}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("Keyboard shortcuts")} onClick={openShortcuts}>
             <Keyboard />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Close full player" onClick={close}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("Close full player")} onClick={close}>
             <ChevronDown />
           </Button>
         </div>
@@ -243,7 +245,7 @@ export function NowPlayingView() {
                 <h2 className="font-heading truncate text-lg font-semibold sm:text-xl">
                   {current.title}
                 </h2>
-                <p className="truncate text-sm text-muted-foreground">{current.artist}</p>
+                <p className="truncate text-sm text-muted-foreground">{artistName(current.artist)}</p>
               </div>
 
               {/* Invisible double-tap zones either side of the cover and title. */}
@@ -264,7 +266,7 @@ export function NowPlayingView() {
                       className="lyrics-seek-flash rounded-full bg-foreground/10 px-3 py-1.5 text-xs font-medium tabular-nums"
                     >
                       {side === "back" ? "−" : "+"}
-                      {DOUBLE_TAP_SEEK_SECONDS}s
+                      {t("{count}s", { count: DOUBLE_TAP_SEEK_SECONDS })}
                     </span>
                   ) : null}
                 </div>
@@ -274,7 +276,7 @@ export function NowPlayingView() {
             <div className="w-full max-w-lg space-y-1.5">
               <SeekSlider
                 className="w-full"
-                aria-label="Playback position"
+                aria-label={t("Playback position")}
                 max={duration}
                 value={scrub ?? position}
                 onValueChange={(next) => {
@@ -293,31 +295,31 @@ export function NowPlayingView() {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Shuffle"
+                aria-label={t("Shuffle")}
                 aria-pressed={shuffle}
                 className={cn(shuffle && "text-primary aria-pressed:hover:text-primary")}
                 onClick={toggleShuffle}
               >
                 <Shuffle className="size-5" />
               </Button>
-              <Button variant="ghost" size="icon" aria-label="Previous track" onClick={previous}>
+              <Button variant="ghost" size="icon" aria-label={t("Previous track")} onClick={previous}>
                 <SkipBack className="size-5" />
               </Button>
               <Button
                 size="icon-lg"
                 className="rounded-full p-5"
-                aria-label={isPlaying ? "Pause" : "Play"}
+                aria-label={isPlaying ? t("Pause") : t("Play")}
                 onClick={toggle}
               >
                 {isPlaying ? <Pause className="size-6" /> : <Play className="size-6" />}
               </Button>
-              <Button variant="ghost" size="icon" aria-label="Next track" onClick={next}>
+              <Button variant="ghost" size="icon" aria-label={t("Next track")} onClick={next}>
                 <SkipForward className="size-5" />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Repeat: ${REPEAT_LABEL[repeat]}`}
+                aria-label={t("Repeat: {mode}", { mode: t(REPEAT_LABEL[repeat]) })}
                 aria-pressed={repeat !== "off"}
                 className={cn(repeat !== "off" && "text-primary aria-pressed:hover:text-primary")}
                 onClick={cycleRepeat}
@@ -337,15 +339,15 @@ export function NowPlayingView() {
           >
             <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
               <SegmentedControl
-                aria-label="Side panel"
+                aria-label={t("Side panel")}
                 value={panel}
                 onValueChange={setPanel}
-                options={PANELS}
+                options={PANELS.map((item) => ({ ...item, label: t(item.label) }))}
               />
               {panel === "queue" && queue.length > 0 ? (
                 <Button variant="ghost" size="xs" onClick={clearQueue}>
                   <X />
-                  Clear
+                  {t("Clear")}
                 </Button>
               ) : null}
             </div>
@@ -364,7 +366,7 @@ export function NowPlayingView() {
             >
               {queue.length === 0 ? (
                 <li className="px-2 py-8 text-center text-xs text-muted-foreground">
-                  Nothing queued yet. Add tracks from your library or a playlist.
+                  {t("Nothing queued yet. Add audio from your library or a playlist.")}
                 </li>
               ) : (
                 <>
@@ -399,7 +401,7 @@ export function NowPlayingView() {
                           draggable
                           onDragStart={(event) => handleDragStart(event, index)}
                           onDragEnd={handleDragEnd}
-                          title="Drag to reorder"
+                          title={t("Drag to reorder")}
                           className="flex min-w-0 flex-1 cursor-grab select-none items-center gap-2 active:cursor-grabbing"
                         >
                           <div className="min-w-0 flex-1 flex flex-col gap-0.25 overflow-hidden">
@@ -407,8 +409,8 @@ export function NowPlayingView() {
                               {track.title}
                             </p>
                             <p className="truncate text-xs text-muted-foreground">
-                              {active ? (isPlaying ? "Playing \u00b7 " : "Paused \u00b7 ") : null}
-                              {track.artist}
+                              {active ? (isPlaying ? t("Playing · ") : t("Paused · ")) : null}
+                              {artistName(track.artist)}
                             </p>
                           </div>
                           <span className="text-xs tabular-nums text-muted-foreground">

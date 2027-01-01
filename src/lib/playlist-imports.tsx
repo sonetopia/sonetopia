@@ -19,6 +19,7 @@ import {
 import { notify } from "@/components/ui/notification-toast"
 import { useAuth } from "@/lib/auth"
 import { useLibrary } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 
 const POLL_MS = 4000
 
@@ -35,6 +36,7 @@ const PlaylistImportsContext = createContext<PlaylistImportsValue | null>(null)
 
 /** Follows the imports that the server works on, and lets their songs appear in the library one by one. */
 export function PlaylistImportsProvider({ children }: { children: ReactNode }) {
+  useLang()
   const { user } = useAuth()
   const { refreshPlaylist } = useLibrary()
   const navigate = useNavigate()
@@ -66,18 +68,18 @@ export function PlaylistImportsProvider({ children }: { children: ReactNode }) {
       const failed = item.failures.length
       const wasWatched = watched.current.delete(item.id)
       const view = {
-        children: "View",
+        children: t("View"),
         onClick: () => navigate(`/playlists/${encodeURIComponent(item.playlistId)}`),
       }
       if (failed > 0) {
         // It stays on the page of the playlist, so there is no need to repeat this on every visit.
-        if (wasWatched) notify.info(`${failed} ${failed === 1 ? "song" : "songs"} failed`, undefined, view)
+        if (wasWatched) notify.info(failed === 1 ? t("1 song failed") : t("{count} songs failed", { count: failed }), undefined, view)
         continue
       }
       if (announced.current.has(item.id)) continue
       // Nothing left to say about this one but that it is done, also when that was while the tab was closed.
       announced.current.add(item.id)
-      notify.success("Playlist imported", undefined, view)
+      notify.success(t("Playlist imported"), undefined, view)
       await deletePlaylistImport(item.id)
       setImports((prev) => prev.filter((other) => other.id !== item.id))
     }

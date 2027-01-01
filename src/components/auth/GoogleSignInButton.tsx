@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { notify } from "@/components/ui/notification-toast"
+import { t, useLang } from "@/lib/i18n"
 
 type GoogleCredentialResponse = {
   credential?: string
@@ -48,7 +49,7 @@ function loadGoogleScript() {
     script.onload = () => resolve()
     script.onerror = () => {
       googleScriptPromise = null
-      reject(new Error("Could not load Google sign-in."))
+      reject(new Error(t("Could not load Google sign-in.")))
     }
     document.head.appendChild(script)
   })
@@ -67,6 +68,7 @@ export function GoogleSignInButton({
   disabled = false,
   onCredential,
 }: GoogleSignInButtonProps) {
+  useLang()
   const containerRef = useRef<HTMLDivElement>(null)
   const credentialRef = useRef(onCredential)
   const [dark, setDark] = useState(() =>
@@ -107,7 +109,7 @@ export function GoogleSignInButton({
         const google = window.google
         if (cancelled || !container || width <= 0) return
         if (!google) {
-          notify.error("Google sign-in is unavailable right now.")
+          notify.error(t("Google sign-in is unavailable right now."))
           return
         }
 
@@ -116,7 +118,7 @@ export function GoogleSignInButton({
           client_id: clientId,
           callback: (response) => {
             if (response.credential) credentialRef.current(response.credential)
-            else notify.error("Google did not return a sign-in token.")
+            else notify.error(t("Google did not return a sign-in token."))
           },
         })
         google.accounts.id.renderButton(container, {
@@ -131,7 +133,7 @@ export function GoogleSignInButton({
       })
       .catch((cause: unknown) => {
         if (cancelled) return
-        notify.error(cause instanceof Error ? cause.message : "Could not load Google sign-in.")
+        notify.error(cause instanceof Error ? cause.message : t("Could not load Google sign-in."))
       })
 
     return () => {

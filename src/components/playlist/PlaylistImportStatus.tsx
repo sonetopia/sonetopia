@@ -2,15 +2,18 @@ import { useState } from "react"
 import { LoaderCircle, Pause, RotateCw, TriangleAlert, X } from "lucide-react"
 import type { PlaylistImport } from "@/api/playlist-imports"
 import { Button } from "@/components/ui/button"
+import { importFailureText } from "@/lib/i18n/server-errors"
 import { ConfirmDialog } from "@/components/ui/confirmation-dialog"
 import { notify } from "@/components/ui/notification-toast"
 import { usePlaylistImports } from "@/lib/playlist-imports"
+import { t, useLang } from "@/lib/i18n"
 
 const report = (cause: unknown) =>
-  notify.error(cause instanceof Error ? cause.message : "Something went wrong")
+  notify.error(cause instanceof Error ? cause.message : t("Something went wrong"))
 
 /** How far an import is, or which songs it could not add. */
 export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
+  useLang()
   const { retry, remove } = usePlaylistImports()
   const [confirming, setConfirming] = useState(false)
   const [retrying, setRetrying] = useState(false)
@@ -23,7 +26,7 @@ export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
         <div className="flex items-center gap-3">
           <TriangleAlert className="size-4 shrink-0 text-destructive" />
           <p className="min-w-0 flex-1 font-medium">
-            {failed} {failed === 1 ? "song" : "songs"} failed
+            {failed === 1 ? t("1 song failed") : t("{count} songs failed", { count: failed })}
           </p>
           <Button
             variant="outline"
@@ -37,12 +40,12 @@ export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
             }}
           >
             <RotateCw />
-            Try again
+            {t("Try again")}
           </Button>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Dismiss"
+            aria-label={t("Dismiss")}
             onClick={() => void remove(item.id).catch(report)}
           >
             <X />
@@ -54,7 +57,7 @@ export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
               <span className="min-w-0 flex-1 truncate">
                 {failure.author ? `${failure.title} · ${failure.author}` : failure.title}
               </span>
-              <span className="shrink-0 text-muted-foreground">{failure.error}</span>
+              <span className="shrink-0 text-muted-foreground">{importFailureText(failure.error)}</span>
             </li>
           ))}
         </ul>
@@ -72,15 +75,15 @@ export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
           <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
         )}
         <p className="min-w-0 flex-1 truncate font-medium tabular-nums" aria-live="polite">
-          {item.paused ? "Paused, resumes by itself" : `Importing ${settled} of ${item.total}`}
+          {item.paused ? t("Paused, resumes by itself") : t("Importing {done} of {total}", { done: settled, total: item.total })}
         </p>
         <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
-          Stop
+          {t("Stop")}
         </Button>
       </div>
       <div
         role="progressbar"
-        aria-label="Playlist import"
+        aria-label={t("Playlist import")}
         aria-valuemin={0}
         aria-valuemax={item.total}
         aria-valuenow={settled}
@@ -94,9 +97,9 @@ export function PlaylistImportStatus({ item }: { item: PlaylistImport }) {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Stop importing?"
-        confirmLabel="Stop"
-        cancelLabel="Keep importing"
+        title={t("Stop importing?")}
+        confirmLabel={t("Stop")}
+        cancelLabel={t("Keep importing")}
         onConfirm={() => remove(item.id)}
       />
     </section>

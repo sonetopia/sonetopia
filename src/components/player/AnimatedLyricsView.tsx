@@ -51,6 +51,8 @@ import { isThemeId } from "@/hooks/use-animated-theme"
 import { useIdle } from "@/hooks/use-idle"
 import { toggleFullscreen, useIsFullscreen } from "@/hooks/use-fullscreen"
 import { hasOpenOverlay, targetOwnsKey } from "@/lib/shortcuts"
+import { artistName } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 
 const DOCK_IDLE_MS = 3000
 const timeLabel = (seconds: number) => (seconds > 0 ? formatDuration(seconds) : "0:00")
@@ -66,6 +68,7 @@ export function AnimatedLyricsView({
   theme: AnimatedThemeId
   setTheme: Dispatch<SetStateAction<AnimatedThemeId>>
 }) {
+  useLang()
   const { current, isPlaying, position, duration, toggle, next, previous, seek } = usePlayer()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
@@ -132,9 +135,9 @@ export function AnimatedLyricsView({
     stage = (
       <StageMessage>
         <PictureInPicture2 className="size-6" />
-        <p>Playing in the floating window</p>
+        <p>{t("Playing in the floating window")}</p>
         <Button variant="outline" size="sm" onClick={floating.close}>
-          Bring it back
+          {t("Bring it back")}
         </Button>
       </StageMessage>
     )
@@ -143,11 +146,11 @@ export function AnimatedLyricsView({
       <StageMessage>
         <p>
           {state.retryAt
-            ? "LRCLIB is busy right now. Try again in a moment."
-            : "Could not load lyrics."}
+            ? t("LRCLIB is busy right now. Try again in a moment.")
+            : t("Could not load lyrics.")}
         </p>
         <Button variant="outline" size="sm" onClick={retry}>
-          Try again
+          {t("Try again")}
         </Button>
       </StageMessage>
     )
@@ -155,48 +158,47 @@ export function AnimatedLyricsView({
     stage = (
       <StageMessage>
         <LoaderCircle className="size-5 animate-spin" />
-        <p>Looking for lyrics…</p>
+        <p>{t("Looking for lyrics…")}</p>
       </StageMessage>
     )
   } else if (!state.lyrics) {
     stage = (
       <StageMessage>
-        <p>No lyrics found for this track.</p>
+        <p>{t("No lyrics found for this track.")}</p>
         <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-          Search lyrics
+          {t("Search lyrics")}
         </Button>
       </StageMessage>
     )
   } else if (state.lyrics.kind === "instrumental") {
-    stage = <StageMessage>This track is instrumental.</StageMessage>
+    stage = <StageMessage>{t("This track is instrumental.")}</StageMessage>
   } else if (state.lyrics.kind === "plain") {
     stage = (
       <StageMessage>
-        <p>Only unsynced lyrics are available for this track.</p>
+        <p>{t("Only unsynced lyrics are available for this track.")}</p>
         <p className="max-w-md text-xs">
-          Animated Lyrics needs timestamped lyrics. Search LRCLIB for a synced version, or add the
-          times yourself while the song plays.
+          {t("Animated Lyrics needs timestamped lyrics. Search LRCLIB for a synced version, or add the times yourself while the song plays.")}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-            Search synced lyrics
+            {t("Search synced lyrics")}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>
-            Add times
+            {t("Add times")}
           </Button>
         </div>
       </StageMessage>
     )
   } else {
     stage = (
-      <StageBoundary key={theme} hint="Pick another one from the menu below.">
+      <StageBoundary key={theme} hint={t("Pick another one from the menu below.")}>
         <LiveStage
           theme={theme}
           continuous={themeMeta.continuous}
           isHeavy={themeMeta.isExperimental ?? false}
           onTooSlow={() =>
-            notify.info("This theme is slow on your device", undefined, {
-              children: "Change theme",
+            notify.info(t("This theme is slow on your device"), undefined, {
+              children: t("Change theme"),
               onClick: () => setMenuOpen(true),
             })
           }
@@ -240,7 +242,7 @@ export function AnimatedLyricsView({
             <div className="min-w-0 flex-1">
               <SeekSlider
                 className="w-full"
-                aria-label="Playback position"
+                aria-label={t("Playback position")}
                 max={duration}
                 value={scrub ?? position}
                 markers={sectionMarkers}
@@ -262,7 +264,7 @@ export function AnimatedLyricsView({
               <AudioCover track={current} className="hidden size-9 shrink-0 rounded-lg sm:block" />
               <div className="min-w-0">
                 <p className="truncate text-xs font-medium text-foreground">{current.title}</p>
-                <p className="truncate text-[11px] text-muted-foreground">{current.artist}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{artistName(current.artist)}</p>
               </div>
             </div>
 
@@ -271,8 +273,8 @@ export function AnimatedLyricsView({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Previous track"
-                title="Previous track (J)"
+                aria-label={t("Previous track")}
+                title={t("Previous track (J)")}
                 onClick={previous}
               >
                 <SkipBack className="size-4" />
@@ -280,8 +282,8 @@ export function AnimatedLyricsView({
               <Button
                 size="icon"
                 className="rounded-full"
-                aria-label={isPlaying ? "Pause" : "Play"}
-                title={isPlaying ? "Pause (Space / K)" : "Play (Space / K)"}
+                aria-label={isPlaying ? t("Pause") : t("Play")}
+                title={isPlaying ? t("Pause (Space / K)") : t("Play (Space / K)")}
                 onClick={toggle}
               >
                 {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
@@ -289,8 +291,8 @@ export function AnimatedLyricsView({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Next track"
-                title="Next track (L)"
+                aria-label={t("Next track")}
+                title={t("Next track (L)")}
                 onClick={next}
               >
                 <SkipForward className="size-4" />
@@ -305,7 +307,7 @@ export function AnimatedLyricsView({
                     <Button
                       variant="outline"
                       size="sm"
-                      aria-label="Choose animated lyrics theme"
+                      aria-label={t("Choose animated lyrics theme")}
                       className="max-w-44 gap-1.5"
                     >
                       <span className="truncate">{themeMeta.label}</span>
@@ -315,7 +317,7 @@ export function AnimatedLyricsView({
                 />
                 <DropdownMenuContent side="top" align="end" className="w-64">
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel>Theme</DropdownMenuLabel>
+                    <DropdownMenuLabel>{t("Theme")}</DropdownMenuLabel>
                     <DropdownMenuRadioGroup
                       value={theme}
                       onValueChange={(value) => {
@@ -328,10 +330,10 @@ export function AnimatedLyricsView({
                           {item.isExperimental ? (
                             // the colours are forced: the menu recolours all of an item that is hovered
                             <Badge
-                              title="Heavier than the other themes, so it may be slow on some devices"
+                              title={t("Heavier than the other themes, so it may be slow on some devices")}
                               className="ml-auto h-4.5 bg-amber-700 px-1.5 text-[11px] text-amber-50! dark:bg-amber-400 dark:text-amber-950!"
                             >
-                              Experimental
+                              {t("Experimental")}
                             </Badge>
                           ) : null}
                         </DropdownMenuRadioItem>
@@ -342,7 +344,7 @@ export function AnimatedLyricsView({
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={() => setPickerOpen(true)}>
-                        Wrong lyrics?
+                        {t("Wrong lyrics?")}
                       </DropdownMenuItem>
                     </>
                   ) : null}
@@ -352,8 +354,8 @@ export function AnimatedLyricsView({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Floating window"
-                  title="Floating window"
+                  aria-label={t("Floating window")}
+                  title={t("Floating window")}
                   aria-pressed={floating.isOpen}
                   onClick={floating.isOpen ? floating.close : floating.open}
                 >
@@ -363,8 +365,8 @@ export function AnimatedLyricsView({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                title={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen (F)"}
+                aria-label={isFullscreen ? t("Exit fullscreen") : t("Enter fullscreen")}
+                title={isFullscreen ? t("Exit fullscreen (F)") : t("Fullscreen (F)")}
                 onClick={toggleFullscreen}
               >
                 {isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}

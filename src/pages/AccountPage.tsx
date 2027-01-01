@@ -23,8 +23,10 @@ import { useAuth } from "@/lib/auth"
 import { formatBytes, type StorageUsage } from "@/lib/storage"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { formatDate } from "@/lib/dates"
+import { t, useLang } from "@/lib/i18n"
 
 export function AccountPage() {
+  useLang()
   const { user, updateProfile } = useAuth()
   const [values, setValues] = useState({
     name: user?.name ?? "",
@@ -61,7 +63,7 @@ export function AccountPage() {
           setStorageState({
             userId: user.id,
             usage: null,
-            error: cause instanceof Error ? cause.message : "Could not load storage usage",
+            error: cause instanceof Error ? cause.message : t("Could not load storage usage"),
           })
         }
       })
@@ -71,7 +73,7 @@ export function AccountPage() {
     }
   }, [user?.id])
 
-  const initials = (user?.name || user?.username || "Account")
+  const initials = (user?.name || user?.username || t("Account"))
     .split(" ")
     .map((part) => part[0])
     .slice(0, 2)
@@ -93,12 +95,12 @@ export function AccountPage() {
     if (saving || !isDirty) return
 
     if (values.password && !values.currentPassword.trim()) {
-      notify.error("Enter your current password to set a new password.")
+      notify.error(t("Enter your current password to set a new password."))
       return
     }
 
     if (values.password !== values.confirmPassword) {
-      notify.error("Passwords do not match.")
+      notify.error(t("Passwords do not match."))
       return
     }
 
@@ -125,7 +127,7 @@ export function AccountPage() {
         password: "",
         confirmPassword: "",
       }))
-      notify.success("Your profile has been updated.")
+      notify.success(t("Your profile has been updated."))
     } finally {
       setSaving(false)
     }
@@ -134,19 +136,19 @@ export function AccountPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Account"
+        title={t("Account")}
       />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="h-full order-2 lg:order-1">
           <CardHeader>
-            <CardTitle>Profile details</CardTitle>
+            <CardTitle>{t("Profile details")}</CardTitle>
           </CardHeader>
           <form id="account-profile-form" onSubmit={handleSubmit}>
             <CardContent className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor="account-name">Name</FieldLabel>
+                  <FieldLabel htmlFor="account-name">{t("Name")}</FieldLabel>
                   <Input
                     id="account-name"
                     value={values.name}
@@ -159,7 +161,7 @@ export function AccountPage() {
                 </Field>
 
                 <Field>
-                  <FieldLabel htmlFor="account-username">Username</FieldLabel>
+                  <FieldLabel htmlFor="account-username">{t("Username")}</FieldLabel>
                   <Input
                     id="account-username"
                     value={values.username}
@@ -173,7 +175,7 @@ export function AccountPage() {
                 </Field>
 
                 <Field className="sm:col-span-2">
-                  <FieldLabel htmlFor="account-email">Email</FieldLabel>
+                  <FieldLabel htmlFor="account-email">{t("Email")}</FieldLabel>
                   <Input
                     id="account-email"
                     type="email"
@@ -189,11 +191,11 @@ export function AccountPage() {
               <Separator className="mt-7 mb-6" />
 
               <p className="text-xs text-muted-foreground mb-3">
-                Leave the fields empty to keep your current password.
+                {t("Leave the fields empty to keep your current password.")}
               </p>
 
               <Field>
-                <FieldLabel htmlFor="account-current-password">Current password</FieldLabel>
+                <FieldLabel htmlFor="account-current-password">{t("Current password")}</FieldLabel>
                 <Input
                   id="account-current-password"
                   type="password"
@@ -207,7 +209,7 @@ export function AccountPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor="account-password">New password</FieldLabel>
+                  <FieldLabel htmlFor="account-password">{t("New password")}</FieldLabel>
                   <Input
                     id="account-password"
                     type="password"
@@ -221,7 +223,7 @@ export function AccountPage() {
                 </Field>
 
                 <Field>
-                  <FieldLabel htmlFor="account-confirm-password">Confirm new password</FieldLabel>
+                  <FieldLabel htmlFor="account-confirm-password">{t("Confirm new password")}</FieldLabel>
                   <Input
                     id="account-confirm-password"
                     type="password"
@@ -236,7 +238,7 @@ export function AccountPage() {
               </div>
               <div className="text-end">
                 <Button type="submit" form="account-profile-form" disabled={saving || !isDirty}>
-                  {saving ? "Saving..." : "Save changes"}
+                  {saving ? t("Saving...") : t("Save changes")}
                 </Button>
               </div>
             </CardContent>
@@ -260,10 +262,10 @@ export function AccountPage() {
                 {user?.isAdmin ? (
                   <>
                     <ShieldCheck />
-                    Administrator
+                    {t("Administrator")}
                   </>
                 ) : (
-                  "Listener"
+                  t("Listener")
                 )}
               </Badge>
             </div>
@@ -274,13 +276,13 @@ export function AccountPage() {
               <div className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2 text-muted-foreground">
                   <HardDrive className="size-4" />
-                  Storage used
+                  {t("Storage used")}
                 </dt>
                 <dd className="text-right font-medium">
-                  {storageLoading ? "Loading..." : storage ? formatBytes(storage.usedBytes) : "-"}
+                  {storageLoading ? t("Loading...") : storage ? formatBytes(storage.usedBytes) : "-"}
                   {storage && !storage.unlimited && storage.maxBytes != null ? (
                     <span className="ps-1 text-[11px] font-normal text-muted-foreground">
-                      of {formatBytes(storage.maxBytes)}
+                      {t("of {total}", { total: formatBytes(storage.maxBytes) })}
                     </span>
                   ) : null}
                 </dd>
@@ -288,14 +290,14 @@ export function AccountPage() {
               <div className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2 text-muted-foreground">
                   <CalendarDays className="size-4" />
-                  Member since
+                  {t("Member since")}
                 </dt>
-                <dd className="font-medium">{formatDate(user?.createdAt) ?? "Unknown"}</dd>
+                <dd className="font-medium">{formatDate(user?.createdAt) ?? t("Unknown")}</dd>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2 text-muted-foreground">
                   <UserRound className="size-4" />
-                  Account ID
+                  {t("Account ID")}
                 </dt>
                 <dd className="max-w-24 truncate font-mono text-xs" title={user?.id}>
                   {user?.id}
@@ -307,7 +309,7 @@ export function AccountPage() {
               <div className="space-y-1.5">
                 <div
                   role="progressbar"
-                  aria-label="Storage usage"
+                  aria-label={t("Storage usage")}
                   aria-valuemin={0}
                   aria-valuemax={storage.maxBytes}
                   aria-valuenow={Math.min(storage.usedBytes, storage.maxBytes)}
@@ -321,11 +323,11 @@ export function AccountPage() {
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  {formatBytes(storage.remainingBytes)} available
+                  {t("{size} available", { size: formatBytes(storage.remainingBytes) })}
                 </p>
               </div>
             ) : storage?.unlimited ? (
-              <p className="text-[11px] text-muted-foreground">Unlimited storage</p>
+              <p className="text-[11px] text-muted-foreground">{t("Unlimited storage")}</p>
             ) : storageError ? (
               <p className="text-[11px] text-destructive">{storageError}</p>
             ) : null}
@@ -335,18 +337,17 @@ export function AccountPage() {
 
       {user ? (
         <section>
-          <h6 className="mb-2 font-medium">Danger Zone</h6>
+          <h6 className="mb-2 font-medium">{t("Danger Zone")}</h6>
           <div className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-destructive/20">
             <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
-                <p className="font-medium">Delete account</p>
+                <p className="font-medium">{t("Delete account")}</p>
                 <p className="text-sm text-muted-foreground">
-                  Deleting your account permanently removes your uploaded audio, playlists,
-                  and all associated data. This action cannot be undone.
+                  {t("Deleting your account permanently removes your uploaded audio, playlists, and all associated data. This action cannot be undone.")}
                 </p>
               </div>
               <Button variant="destructive" className="rounded-md" onClick={() => setDeleteDialogOpen(true)}>
-                Delete this account
+                {t("Delete this account")}
               </Button>
             </div>
           </div>

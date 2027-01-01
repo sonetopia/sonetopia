@@ -1,6 +1,7 @@
 import { requestRoot } from "@/api/client"
 import type { AuthUser } from "@/lib/session"
 import type { StorageUsage } from "@/lib/storage"
+import { t } from "@/lib/i18n"
 
 export type UserResponse = AuthUser
 
@@ -54,7 +55,7 @@ export type Seats = {
 
 export async function getSeats() {
   const seats = await requestRoot<Seats>("/auth/seats", undefined, { authenticated: false })
-  if (!seats) throw new Error("Could not read the number of seats")
+  if (!seats) throw new Error(t("Could not read the number of seats"))
   return seats
 }
 
@@ -68,7 +69,7 @@ export async function login(input: LoginInput) {
     },
     { authenticated: false, credentials: "include" }
   )
-  if (!auth) throw new Error("Login failed")
+  if (!auth) throw new Error(t("Login failed"))
   return auth
 }
 
@@ -82,7 +83,7 @@ export async function register(input: RegisterInput) {
     },
     { authenticated: false, credentials: "include" }
   )
-  if (!auth) throw new Error("Registration failed")
+  if (!auth) throw new Error(t("Registration failed"))
   return auth
 }
 
@@ -96,7 +97,7 @@ export async function loginWithGoogle(input: GoogleLoginInput) {
     },
     { authenticated: false, credentials: "include" }
   )
-  if (!auth) throw new Error("Google sign-in failed")
+  if (!auth) throw new Error(t("Google sign-in failed"))
   return auth
 }
 
@@ -110,7 +111,7 @@ export async function loginWithGithub(input: GithubLoginInput) {
     },
     { authenticated: false, credentials: "include" }
   )
-  if (!auth) throw new Error("GitHub sign-in failed")
+  if (!auth) throw new Error(t("GitHub sign-in failed"))
   return auth
 }
 
@@ -120,7 +121,7 @@ export async function verifyEmail(token: string) {
     undefined,
     { authenticated: false }
   )
-  if (!message) throw new Error("Email verification failed")
+  if (!message) throw new Error(t("Email verification failed"))
   return message
 }
 
@@ -134,7 +135,7 @@ export async function resendVerification(input: ResendVerificationInput) {
     },
     { authenticated: false }
   )
-  if (!message) throw new Error("Could not resend the verification email")
+  if (!message) throw new Error(t("Could not resend the verification email"))
   return message
 }
 
@@ -148,7 +149,7 @@ export async function forgotPassword(email: string) {
     },
     { authenticated: false }
   )
-  if (!message) throw new Error("Could not send the reset email")
+  if (!message) throw new Error(t("Could not send the reset email"))
   return message
 }
 
@@ -162,19 +163,19 @@ export async function resetPassword(token: string, password: string) {
     },
     { authenticated: false }
   )
-  if (!message) throw new Error("Could not reset the password")
+  if (!message) throw new Error(t("Could not reset the password"))
   return message
 }
 
 export async function getCurrentUser(options?: { notifyUnauthorized?: boolean }) {
   const user = await requestRoot<UserResponse>("/me", undefined, options)
-  if (!user) throw new Error("Could not load your account")
+  if (!user) throw new Error(t("Could not load your account"))
   return user
 }
 
 export async function getStorageUsage(options?: { notifyUnauthorized?: boolean }) {
   const usage = await requestRoot<StorageUsage>("/me/storage", undefined, options)
-  if (!usage) throw new Error("Could not load storage usage")
+  if (!usage) throw new Error(t("Could not load storage usage"))
   return usage
 }
 
@@ -184,7 +185,7 @@ export async function updateCurrentUser(input: UpdateUserInput) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   })
-  if (!user) throw new Error("Could not update your account")
+  if (!user) throw new Error(t("Could not update your account"))
   return user
 }
 

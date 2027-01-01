@@ -49,6 +49,7 @@ import {
 } from "@/lib/lyrics-editor"
 import { targetOwnsKey } from "@/lib/shortcuts"
 import { lyricsFileError } from "@/lib/storage"
+import { t, tNodes, useLang } from "@/lib/i18n"
 
 const TABS = [
   { value: "text", label: "Text" },
@@ -76,6 +77,7 @@ export function LyricsEditorDialog({
   onOpenChange: (open: boolean) => void
   track: Track
 }) {
+  useLang()
   // it stays on the song it was opened for, even if the queue moves on
   const [opened, setOpened] = useState<Track | null>(null)
   if (open && !opened) setOpened(track)
@@ -85,7 +87,7 @@ export function LyricsEditorDialog({
 
   function close() {
     if (loadDraft(song.id)) {
-      notify.success("Draft kept", "Open the editor again to go on. The song's lyrics did not change.")
+      notify.success(t("Draft kept"), t("Open the editor again to go on. The song's lyrics did not change."))
     }
     onOpenChange(false)
   }
@@ -101,7 +103,7 @@ export function LyricsEditorDialog({
         className="flex h-[92svh] max-h-[48rem] flex-col gap-3 overflow-hidden sm:max-w-xl"
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle>Edit lyrics</DialogTitle>
+          <DialogTitle>{t("Edit lyrics")}</DialogTitle>
           <DialogDescription className="truncate pr-6">{song.title}</DialogDescription>
         </DialogHeader>
         {opened ? (
@@ -113,6 +115,7 @@ export function LyricsEditorDialog({
 }
 
 function EditorLoader({ track, onSaved }: { track: Track; onSaved: () => void }) {
+  useLang()
   const [lines, setLines] = useState<EditorLine[] | "error" | null>(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -133,14 +136,14 @@ function EditorLoader({ track, onSaved }: { track: Track; onSaved: () => void })
     return (
       <p className="flex flex-1 items-center justify-center gap-2 text-muted-foreground">
         <LoaderCircle className="size-4 animate-spin" />
-        Getting the current lyrics…
+        {t("Getting the current lyrics…")}
       </p>
     )
   }
   if (lines === "error") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-        <p>Could not load the current lyrics.</p>
+        <p>{t("Could not load the current lyrics.")}</p>
         <div className="flex gap-2">
           <Button
             variant="outline"
@@ -150,12 +153,12 @@ function EditorLoader({ track, onSaved }: { track: Track; onSaved: () => void })
               setAttempt((count) => count + 1)
             }}
           >
-            Try again
+            {t("Try again")}
           </Button>
           {/* saving replaces the user's own file, so not without having seen what is in it */}
           {track.hasLyricsFile ? null : (
             <Button variant="ghost" size="sm" onClick={() => setLines([])}>
-              Start empty
+              {t("Start empty")}
             </Button>
           )}
         </div>
@@ -185,6 +188,7 @@ function Editor({
   initial: EditorLine[]
   onSaved: () => void
 }) {
+  useLang()
   const { setTrackLyricsFile } = useLibrary()
   const [draft] = useState(() => loadDraft(track.id))
   const [step, setStep] = useState<Step>(() => stepFrom(draft ?? initial))
@@ -238,17 +242,17 @@ function Editor({
     const file = lyricsFile(lines)
     const error = lyricsFileError(file)
     if (error) {
-      notify.error("These lyrics are too long", "A song can have up to 256 KB of lyrics.")
+      notify.error(t("These lyrics are too long"), t("A song can have up to 256 KB of lyrics."))
       return
     }
     setSaving(true)
     try {
       await setTrackLyricsFile(track.id, file)
       saveDraft(track.id, null)
-      notify.success("Lyrics saved")
+      notify.success(t("Lyrics saved"))
       onSaved()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not save the lyrics")
+      notify.error(cause instanceof Error ? cause.message : t("Could not save the lyrics"))
       setSaving(false)
     }
   }
@@ -259,21 +263,21 @@ function Editor({
     <>
       <div className="flex shrink-0 items-center justify-between gap-3">
         <SegmentedControl
-          aria-label="What to edit"
+          aria-label={t("What to edit")}
           value={tab}
           onValueChange={(next) => next !== tab && openTab(next)}
-          options={TABS}
+          options={TABS.map((item) => ({ ...item, label: t(item.label) }))}
           disabled={saving}
         />
         {draft && changed ? (
           <p className="min-w-0 text-right text-xs text-muted-foreground">
-            From your draft.{" "}
+            {t("From your draft.")}{" "}
             <button
               type="button"
               onClick={startOver}
               className="underline underline-offset-2 hover:no-underline"
             >
-              Start over
+              {t("Start over")}
             </button>
           </p>
         ) : null}
@@ -283,9 +287,9 @@ function Editor({
         <div className="flex min-h-0 flex-1 flex-col gap-2">
           <Textarea
             {...(hasKeyboard() ? START : null)}
-            aria-label="Lyrics"
+            aria-label={t("Lyrics")}
             aria-describedby="lyrics-editor-help"
-            placeholder={"Write or paste the lyrics,\none line per row"}
+            placeholder={t("Write or paste the lyrics,\none line per row")}
             spellCheck={false}
             disabled={saving}
             value={text ?? textOf(step.lines)}
@@ -293,7 +297,7 @@ function Editor({
             className="scrollbar-thin field-sizing-fixed min-h-0 flex-1 resize-none leading-relaxed"
           />
           <p id="lyrics-editor-help" className="shrink-0 text-xs text-muted-foreground">
-            Lines keep their time when you fix a word. You can also paste the text of an .lrc file.
+            {t("Lines keep their time when you fix a word. You can also paste the text of an .lrc file.")}
           </p>
         </div>
       ) : (
@@ -339,7 +343,7 @@ function Editor({
           onShow={tab === "timing" && check.kind === "plain" ? null : (line) => openTab("timing", line)}
         />
         <Button type="button" disabled={!canSave || saving} onClick={() => void save()}>
-          {saving ? "Saving..." : "Save"}
+          {saving ? t("Saving...") : t("Save")}
         </Button>
       </DialogFooter>
     </>
@@ -356,20 +360,21 @@ function CheckNote({
   lines: EditorLine[]
   onShow: ((line?: number) => void) | null
 }) {
+  useLang()
   const [note, action, line] =
     check.kind === "empty"
-      ? ["Write or paste the lyrics first."]
+      ? [t("Write or paste the lyrics first.")]
       : check.kind === "plain"
-        ? ["Without times, the lyrics do not follow the music.", "Add times"]
+        ? [t("Without times, the lyrics do not follow the music."), t("Add times")]
         : check.kind === "partial"
           ? [
-              check.missing === 1 ? "1 line still needs a time." : `${check.missing} lines still need a time.`,
-              "Show",
+              check.missing === 1 ? t("1 line still needs a time.") : t("{count} lines still need a time.", { count: check.missing }),
+              t("Show"),
               check.line,
             ]
           : check.kind === "order"
-            ? [`“${lines[check.line].text || "Break"}” starts before the line above it.`, "Show", check.line]
-            : ["Every line has a time."]
+            ? [t("“{line}” starts before the line above it.", { line: lines[check.line].text || t("Break") }), t("Show"), check.line]
+            : [t("Every line has a time.")]
   return (
     <p role="status" className="min-w-0 text-xs text-muted-foreground">
       {note}
@@ -408,6 +413,7 @@ function TimingList({
   onChange: (lines: EditorLine[]) => void
   onWrite: () => void
 }) {
+  useLang()
   const listRef = useRef<HTMLOListElement>(null)
   const [lineShift, setLineShift] = useState("0.1")
   const [allShift, setAllShift] = useState("0.5")
@@ -436,9 +442,9 @@ function TimingList({
   if (lines.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg border text-muted-foreground">
-        <p>There are no lines to time yet.</p>
+        <p>{t("There are no lines to time yet.")}</p>
         <Button variant="outline" size="sm" onClick={onWrite}>
-          Write the lyrics
+          {t("Write the lyrics")}
         </Button>
       </div>
     )
@@ -454,18 +460,18 @@ function TimingList({
           type="button"
           variant="ghost"
           size="xs"
-          aria-label="Undo"
+          aria-label={t("Undo")}
           disabled={!canUndo}
           onClick={onUndo}
         >
           <Undo2 />
-          <span className="max-[379px]:hidden">Undo</span>
+          <span className="max-[379px]:hidden">{t("Undo")}</span>
         </Button>
         {timed ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs whitespace-nowrap text-muted-foreground">All lines</span>
+            <span className="text-xs whitespace-nowrap text-muted-foreground">{t("All lines")}</span>
             <ShiftControl
-              label="Move all lines"
+              label={t("Move all lines")}
               amount={allShift}
               onAmount={setAllShift}
               onShift={(seconds) => onChange(shiftTimes(lines, seconds))}
@@ -475,7 +481,7 @@ function TimingList({
       </div>
       <ol
         ref={listRef}
-        aria-label="Lines"
+        aria-label={t("Lines")}
         className="scrollbar-thin relative min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto rounded-lg border"
       >
         {lines.map((line, index) => {
@@ -507,7 +513,7 @@ function TimingList({
                     index === singing && "font-semibold text-primary"
                   )}
                 >
-                  {line.text || (line.time === null ? "Break (optional)" : "Break")}
+                  {line.text || (line.time === null ? t("Break (optional)") : t("Break"))}
                 </span>
               </button>
               {picked ? (
@@ -520,7 +526,7 @@ function TimingList({
                   {line.time !== null ? (
                     <div className="flex items-center gap-2">
                       <ShiftControl
-                        label="Move this line"
+                        label={t("Move this line")}
                         amount={lineShift}
                         onAmount={setLineShift}
                         onShift={(seconds) => onChange(setTime(lines, index, (line.time ?? 0) + seconds))}
@@ -531,7 +537,7 @@ function TimingList({
                         size="xs"
                         onClick={() => onChange(setTime(lines, index, null))}
                       >
-                        Remove time
+                        {t("Remove time")}
                       </Button>
                     </div>
                   ) : null}
@@ -557,14 +563,15 @@ function TimePicker({
   duration: number
   onChange: (time: number) => void
 }) {
+  useLang()
   const end = timeParts(duration)
   const { minutes, seconds, hundredths } = timeParts(time ?? 0)
   const inLastMinute = minutes >= end.minutes
   const parts = [
-    { label: "Minutes", value: minutes, last: end.minutes, seconds: 60, show: String },
-    { label: "Seconds", value: seconds, last: inLastMinute ? end.seconds : 59, seconds: 1, show: twoDigits },
+    { label: t("Minutes"), value: minutes, last: end.minutes, seconds: 60, show: String },
+    { label: t("Seconds"), value: seconds, last: inLastMinute ? end.seconds : 59, seconds: 1, show: twoDigits },
     {
-      label: "Hundredths of a second",
+      label: t("Hundredths of a second"),
       value: hundredths,
       last: inLastMinute && seconds >= end.seconds ? end.hundredths : 99,
       seconds: 0.01,
@@ -572,7 +579,7 @@ function TimePicker({
     },
   ]
   return (
-    <div role="group" aria-label="Time of this line" className="flex items-center gap-0.5 text-xs">
+    <div role="group" aria-label={t("Time of this line")} className="flex items-center gap-0.5 text-xs">
       {parts.map(({ label, value, last, seconds: size, show }, at) => (
         <Fragment key={label}>
           {at > 0 ? <span className="text-muted-foreground">{at === 1 ? ":" : "."}</span> : null}
@@ -617,6 +624,7 @@ function ShiftControl({
   onAmount: (amount: string) => void
   onShift: (seconds: number) => void
 }) {
+  useLang()
   const seconds = parseSeconds(amount)
   return (
     <div role="group" aria-label={label} className="flex items-center gap-1">
@@ -624,14 +632,14 @@ function ShiftControl({
         type="button"
         variant="outline"
         size="icon-xs"
-        aria-label={`${label} earlier`}
+        aria-label={t("{label} earlier", { label })}
         disabled={!seconds}
         onClick={() => seconds && onShift(-seconds)}
       >
         <Minus />
       </Button>
       <Input
-        aria-label={`${label} by seconds`}
+        aria-label={t("{label} by seconds", { label })}
         inputMode="decimal"
         autoComplete="off"
         value={amount}
@@ -640,12 +648,12 @@ function ShiftControl({
         onChange={(event) => onAmount(event.target.value)}
         className="h-6 w-11 rounded-md bg-background px-1 text-center text-xs tabular-nums md:text-xs"
       />
-      <span className="text-xs text-muted-foreground">s</span>
+      <span className="text-xs text-muted-foreground">{t("s")}</span>
       <Button
         type="button"
         variant="outline"
         size="icon-xs"
-        aria-label={`${label} later`}
+        aria-label={t("{label} later", { label })}
         disabled={!seconds}
         onClick={() => seconds && onShift(seconds)}
       >
@@ -669,6 +677,7 @@ function Transport({
   first: boolean
   onPlay: () => void
 }) {
+  useLang()
   const playing = useAudioValue(audio, (element) => !element.paused)
   const seconds = useAudioValue(audio, (element) => Math.floor(element.currentTime))
   const [rate, chooseRate] = useState(RATES[0])
@@ -682,7 +691,7 @@ function Transport({
           type="button"
           size="icon-lg"
           className="rounded-full"
-          aria-label={playing ? "Pause" : "Play"}
+          aria-label={playing ? t("Pause") : t("Play")}
           onClick={() => {
             if (!playing) onPlay()
             toggle()
@@ -692,7 +701,7 @@ function Transport({
         </Button>
         <div className="min-w-0 flex-1">
           <SeekSlider
-            aria-label="Song position"
+            aria-label={t("Song position")}
             value={Math.min(seconds, duration)}
             max={duration}
             onValueChange={(next) => song.seek(next)}
@@ -706,7 +715,7 @@ function Transport({
           variant="ghost"
           size="sm"
           className="w-13 px-0 tabular-nums"
-          aria-label={`Speed ${rate}×`}
+          aria-label={t("Speed {rate}×", { rate })}
           onClick={() => {
             const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length]
             chooseRate(next)
@@ -718,7 +727,7 @@ function Transport({
       </div>
       {failed ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
-          Could not load the song. Check your connection and press play again.
+          {t("Could not load the song. Check your connection and press play again.")}
         </p>
       ) : null}
     </div>
@@ -739,6 +748,7 @@ function MarkButton({
   onMark: (index: number, time: number) => void
   onUndo: () => void
 }) {
+  useLang()
   // before the song has started, every press would say 0:00
   const started = useAudioValue(audio, (element) => !element.paused || element.currentTime > 0)
   const ready = started && cursor !== null
@@ -790,7 +800,7 @@ function MarkButton({
     }
   }, [])
 
-  const line = cursor === null ? null : lines[cursor].text || "Break"
+  const line = cursor === null ? null : lines[cursor].text || t("Break")
   return (
     <div className="shrink-0 space-y-1.5">
       <Button
@@ -804,21 +814,22 @@ function MarkButton({
         onClick={(event) => event.detail === 0 && mark()}
       >
         {line === null ? (
-          <span>Tap a line to change its time</span>
+          <span>{t("Tap a line to change its time")}</span>
         ) : !started ? (
-          <span>Press play, then mark each line</span>
+          <span>{t("Press play, then mark each line")}</span>
         ) : (
           <>
-            <span className="text-xs font-normal opacity-90">This line starts now</span>
+            <span className="text-xs font-normal opacity-90">{t("This line starts now")}</span>
             <span className="max-w-full truncate px-2 text-base">{line}</span>
           </>
         )}
       </Button>
       <p className="hidden text-center text-xs text-muted-foreground pointer-fine:block">
-        Space marks the line, K plays or pauses,{" "}
-        <ArrowLeft role="img" aria-label="left arrow" className="inline size-3.5 align-[-0.2em]" /> and{" "}
-        <ArrowRight role="img" aria-label="right arrow" className="inline size-3.5 align-[-0.2em]" /> jump{" "}
-        {JUMP_SECONDS} seconds.
+        {tNodes("Space marks the line, K plays or pauses, {left} and {right} jump {count} seconds.", {
+          left: <ArrowLeft role="img" aria-label={t("left arrow")} className="inline size-3.5 align-[-0.2em]" />,
+          right: <ArrowRight role="img" aria-label={t("right arrow")} className="inline size-3.5 align-[-0.2em]" />,
+          count: JUMP_SECONDS,
+        })}
       </p>
     </div>
   )

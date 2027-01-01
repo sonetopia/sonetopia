@@ -3,6 +3,7 @@ import { cn } from "cn"
 import type { LyricLine } from "@/lib/lyrics"
 import { clock } from "@/lib/video-export/frame-kit"
 import { OPENING, type Selection } from "@/lib/video-export/lyric-range"
+import { t, useLang } from "@/lib/i18n"
 
 /**
  * Every line with words, with the selected ones highlighted. It opens scrolled to `initialIndex` and
@@ -30,6 +31,7 @@ export function ExportLyricList({
   showTimes?: boolean
   onTap: (index: number) => void
 }) {
+  useLang()
   const listRef = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
@@ -41,15 +43,15 @@ export function ExportLyricList({
   }, [])
 
   const rows = lines.flatMap((line, index) => {
-    const text = line.text.trim() || (index === endingIndex ? "♪ Until the end of the song" : "")
+    const text = line.text.trim() || (index === endingIndex ? t("♪ Until the end of the song") : "")
     return text ? [{ index, time: line.time, text }] : []
   })
-  if (hasOpening) rows.unshift({ index: OPENING, time: 0, text: "♪ From the start of the song" })
+  if (hasOpening) rows.unshift({ index: OPENING, time: 0, text: t("♪ From the start of the song") })
 
   return (
     <ul
       ref={listRef}
-      aria-label="Lyrics"
+      aria-label={t("Lyrics")}
       className="scrollbar-none relative min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto rounded-lg border"
     >
       {rows.map(({ index, time, text }) => {

@@ -1,6 +1,8 @@
+import { t, type Message } from "@/lib/i18n"
+
 /** The graphics card took the picture, and often the encoder too, while a video was being made. */
-export const GRAPHICS_LOST = "Your device's graphics restarted, which stopped the export. Please create the video again."
-export const STALLED = "The export stopped responding. Please create the video again."
+export const GRAPHICS_LOST: Message = "Your device's graphics restarted, which stopped the export. Please create the video again."
+export const STALLED: Message = "The export stopped responding. Please create the video again."
 
 /** Seconds that one step may take. Even a slow phone needs less than one. */
 const PATIENCE = 20
@@ -20,9 +22,9 @@ export function guardExport(canvas: EventTarget, signal: AbortSignal) {
   // counted instead of timed, or a laptop that wakes up would be seconds over at once
   const timer = setInterval(() => {
     idle += 1
-    if (idle >= PATIENCE) fail(new Error(STALLED))
+    if (idle >= PATIENCE) fail(new Error(t(STALLED)))
   }, 1000)
-  const onLost = () => fail(new Error(GRAPHICS_LOST))
+  const onLost = () => fail(new Error(t(GRAPHICS_LOST)))
   const onAbort = () => fail(signal.reason)
   canvas.addEventListener("contextlost", onLost)
   signal.addEventListener("abort", onAbort)

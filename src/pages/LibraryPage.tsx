@@ -15,13 +15,15 @@ import { TrackActions } from "@/components/track/TrackActions"
 import { TrackList } from "@/components/track/TrackList"
 import { TrackFilters, type KindFilter, type SortKey } from "@/components/library/TrackFilters"
 import { usePlayer } from "@/components/player/PlayerProvider"
-import { useLibrary } from "@/lib/library"
+import { artistName, useLibrary } from "@/lib/library"
 import { withLibraryTail } from "@/lib/playback"
+import { t, useLang } from "@/lib/i18n"
 
 const PAGE_SIZES = [10, 20, 50, 100]
 const PAGE_SIZE_ITEMS = PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) }))
 
 export function LibraryPage() {
+  const lang = useLang()
   const { tracks, loading, error } = useLibrary()
   const { playTracks } = usePlayer()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -39,7 +41,7 @@ export function LibraryPage() {
       if (focusedId && track.id !== focusedId) return false
       if (kind !== "all" && track.kind !== kind) return false
       if (!keyword) return true
-      return [track.title, track.artist, track.album].some((value) =>
+      return [track.title, artistName(track.artist), track.album].some((value) =>
         value.toLowerCase().includes(keyword)
       )
     })
@@ -54,7 +56,9 @@ export function LibraryPage() {
       default:
         return result.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
     }
-  }, [tracks, query, kind, sort, focusedId])
+    // `lang` changes what a missing artist is called
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks, query, kind, sort, focusedId, lang])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
@@ -71,24 +75,24 @@ export function LibraryPage() {
   const uploadButton = (
     <Button render={<Link to="/upload" />}>
       <HardDriveUpload />
-      Upload audio
+      {t("Upload audio")}
     </Button>
   )
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Library"
+        title={t("Library")}
       >
         {uploadButton}
       </PageHeader>
 
       {focusedId ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
-          <span className="text-muted-foreground">Showing the audio you selected.</span>
+          <span className="text-muted-foreground">{t("Showing the audio you selected.")}</span>
           <Button variant="ghost" size="sm" onClick={() => setSearchParams({}, { replace: true })}>
             <X />
-            Show all
+            {t("Show all")}
           </Button>
         </div>
       ) : null}
@@ -116,15 +120,15 @@ export function LibraryPage() {
         }
         onSearch={updateQuery}
         rowActions={(track) => <TrackActions track={track} />}
-        emptyTitle={loading ? "Loading audio" : error ? "Could not load your library" : "No matching audio"}
-        emptyDescription={loading ? "Fetching tracks from the server." : (error ?? "Try a different keyword or clear the filters.")}
+        emptyTitle={loading ? t("Loading audio") : error ? t("Could not load your library") : t("No matching audio")}
+        emptyDescription={loading ? t("Fetching audio from the server.") : (error ?? t("Try a different keyword or clear the filters."))}
         emptyAction={loading ? null : tracks.length === 0 ? uploadButton : null}
       />
 
       {filtered.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>Show</span>
+            <span>{t("Show")}</span>
             <Select
               items={PAGE_SIZE_ITEMS}
               value={String(pageSize)}
@@ -133,7 +137,7 @@ export function LibraryPage() {
                 setPage(1)
               }}
             >
-              <SelectTrigger size="sm" aria-label="Items per page">
+              <SelectTrigger size="sm" aria-label={t("Items per page")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
@@ -146,14 +150,14 @@ export function LibraryPage() {
                 </SelectGroup>
               </SelectContent>
             </Select>
-            <span>per page</span>
+            <span>{t("per page")}</span>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>Page {currentPage} of {pageCount}</span>
+            <span>{t("Page {page} of {total}", { page: currentPage, total: pageCount })}</span>
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Previous page"
+              aria-label={t("Previous page")}
               disabled={currentPage <= 1}
               onClick={() => setPage(currentPage - 1)}
             >
@@ -162,7 +166,7 @@ export function LibraryPage() {
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Next page"
+              aria-label={t("Next page")}
               disabled={currentPage >= pageCount}
               onClick={() => setPage(currentPage + 1)}
             >

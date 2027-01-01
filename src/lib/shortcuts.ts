@@ -1,3 +1,5 @@
+import type { Message } from "@/lib/i18n"
+
 export type ShortcutAction =
   | "play-pause"
   | "seek-back"
@@ -12,10 +14,10 @@ export type ShortcutAction =
   | "animated"
   | "help"
 
-export type ShortcutGroup = "Playback" | "Open" | "Animated lyrics" | "General"
+export type ShortcutGroup = Extract<Message, "Playback" | "Open" | "Animated lyrics" | "General">
 
 export type ShortcutInfo = {
-  label: string
+  label: Message
   group: ShortcutGroup
   /** Alternatives; each one is a chord of key caps. "Mod" is Ctrl, or Command on a Mac. */
   keys: string[][]

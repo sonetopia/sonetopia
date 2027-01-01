@@ -1,5 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react"
 import { Toaster, toast } from "@/components/ui/toast"
+import { t } from "@/lib/i18n"
 import { SIGN_IN_REQUIRED_MESSAGE } from "@/lib/session"
 
 type ToastText = {
@@ -20,7 +21,7 @@ export const notify = {
     toast.add({ title, description, type: "success", actionProps: action }),
   error: (title: string, description?: string) => {
     // A 401 already opened the sign-in dialog; a toast on top would be noise.
-    if (title === SIGN_IN_REQUIRED_MESSAGE) return
+    if (title === t(SIGN_IN_REQUIRED_MESSAGE)) return
     return toast.add({ title, description, type: "error" })
   },
   /** Something worth knowing that nobody asked for: it stays a little longer, until it is acted on. */
@@ -62,7 +63,7 @@ export const notify = {
       return result
     } catch (cause) {
       const failure = options.error(cause)
-      if (failure.title === SIGN_IN_REQUIRED_MESSAGE) toast.close(id)
+      if (failure.title === t(SIGN_IN_REQUIRED_MESSAGE)) toast.close(id)
       else toast.update(id, { type: "error", ...toToast(failure) })
       throw cause
     }

@@ -38,6 +38,7 @@ import { usePlayer } from "@/components/player/PlayerProvider"
 import { formatTotalDuration, useLibrary, type Track } from "@/lib/library"
 import { usePlaylistImports } from "@/lib/playlist-imports"
 import { formatDate } from "@/lib/dates"
+import { t, useLang } from "@/lib/i18n"
 
 const randomStartIndex = (length: number) => Math.floor(Math.random() * length)
 
@@ -50,6 +51,7 @@ function AddTrackPopover({
   excludedIds: string[]
   className?: string
 }) {
+  useLang()
   const { tracks, addTrackToPlaylist } = useLibrary()
   const available = tracks.filter((track) => !excludedIds.includes(track.id))
 
@@ -57,17 +59,17 @@ function AddTrackPopover({
     <Popover>
       <PopoverTrigger render={<Button variant="outline" size="sm" className={className} />}>
         <Plus />
-        Add audio
+        {t("Add audio")}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
         <PopoverHeader>
-          <PopoverTitle>Add to playlist</PopoverTitle>
-          <PopoverDescription>Pick tracks from your library.</PopoverDescription>
+          <PopoverTitle>{t("Add to playlist")}</PopoverTitle>
+          <PopoverDescription>{t("Pick audio from your library.")}</PopoverDescription>
         </PopoverHeader>
         <div className="scrollbar-none flex max-h-64 flex-col overflow-y-auto">
           {available.length === 0 ? (
             <p className="px-1.5 py-2 text-xs text-muted-foreground">
-              Every track is already in this playlist.
+              {t("All your audio is already in this playlist.")}
             </p>
           ) : (
             available.map((track) => (
@@ -90,6 +92,7 @@ function AddTrackPopover({
 }
 
 export function PlaylistDetailPage() {
+  useLang()
   const { id = "" } = useParams()
   const navigate = useNavigate()
   const {
@@ -111,8 +114,8 @@ export function PlaylistDetailPage() {
       return (
         <EmptyState
           icon={ListMusic}
-          title="Loading playlist"
-          description="Fetching your playlists from the server."
+          title={t("Loading playlist")}
+          description={t("Fetching your playlists from the server.")}
         />
       )
     }
@@ -120,11 +123,11 @@ export function PlaylistDetailPage() {
     return (
       <EmptyState
         icon={ListMusic}
-        title="Playlist not found"
-        description="It may have been deleted."
+        title={t("Playlist not found")}
+        description={t("It may have been deleted.")}
         action={
           <Button variant="outline" render={<Link to="/" />}>
-            Back to dashboard
+            {t("Back to dashboard")}
           </Button>
         }
       />
@@ -149,13 +152,13 @@ export function PlaylistDetailPage() {
           trigger={
             <Button variant="outline" size="sm">
               <Pencil />
-              Edit
+              {t("Edit")}
             </Button>
           }
         />
         <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
           <Trash2 />
-          Delete
+          {t("Delete")}
         </Button>
       </PageHeader>
 
@@ -166,10 +169,10 @@ export function PlaylistDetailPage() {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
-              {playlistTracks.length} tracks · {formatTotalDuration(playlistTracks)}
+              {t("{count} audio", { count: playlistTracks.length })} · {formatTotalDuration(playlistTracks)}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              Created {formatDate(playlist.createdAt) ?? "-"}
+              {t("Created {date}", { date: formatDate(playlist.createdAt) ?? "-" })}
             </p>
           </div>
         </div>
@@ -183,7 +186,7 @@ export function PlaylistDetailPage() {
             onClick={() => playTracks(playlistTracks, 0)}
           >
             <Play />
-            Play all
+            {t("Play all")}
           </Button>
           <Button
             size="sm"
@@ -193,7 +196,7 @@ export function PlaylistDetailPage() {
             onClick={playFromRandomStart}
           >
             <Shuffle />
-            Shuffle
+            {t("Shuffle")}
           </Button>
           <AddTrackPopover
             playlistId={playlist.id}
@@ -212,13 +215,13 @@ export function PlaylistDetailPage() {
       <TrackList
         tracks={playlistTracks}
         onPlay={(_, index) => playTracks(playlistTracks, index)}
-        emptyTitle="This playlist is empty"
-        emptyDescription="Add tracks from your library with the Add audio button."
+        emptyTitle={t("This playlist is empty")}
+        emptyDescription={t("Add audio from your library with the Add audio button.")}
         rowActions={(track: Track, index: number) => (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${track.title}`} />
+                <Button variant="ghost" size="icon-sm" aria-label={t("Actions for {title}", { title: track.title })} />
               }
             >
               <MoreHorizontal />
@@ -226,21 +229,21 @@ export function PlaylistDetailPage() {
             <DropdownMenuContent align="end" className="w-50">
               <DropdownMenuItem onClick={() => enqueueNext(track)}>
                 <ListPlus />
-                Play next
+                {t("Play next")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={index === 0}
                 onClick={() => void movePlaylistTrack(playlist.id, index, index - 1).catch(console.error)}
               >
                 <ArrowUp />
-                Move up
+                {t("Move up")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={index === playlistTracks.length - 1}
                 onClick={() => void movePlaylistTrack(playlist.id, index, index + 1).catch(console.error)}
               >
                 <ArrowDown />
-                Move down
+                {t("Move down")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -248,7 +251,7 @@ export function PlaylistDetailPage() {
                 onClick={() => void removeTrackFromPlaylist(playlist.id, track.id).catch(console.error)}
               >
                 <Trash2 />
-                Remove from playlist
+                {t("Remove from playlist")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

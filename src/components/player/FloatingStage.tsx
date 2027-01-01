@@ -8,6 +8,7 @@ import { useAnimatedTheme } from "@/hooks/use-animated-theme"
 import { useCurrentLyrics } from "@/hooks/use-current-lyrics"
 import { useSize } from "@/hooks/use-stage"
 import { ANIMATED_THEMES } from "@/lib/animated-lyrics"
+import { t, useLang } from "@/lib/i18n"
 
 /** The themes are made for a page. In a window smaller than this they are shown smaller, not cut off. */
 const ROOM = { width: 360, height: 440 }
@@ -15,6 +16,7 @@ const ignore = () => {}
 
 /** What the floating window shows: the animated lyrics, with the controls while the mouse is on it. */
 export function FloatingStage() {
+  useLang()
   const { close } = useFloatingLyrics()
   const { current, isPlaying, position, duration, toggle, next, previous } = usePlayer()
   const { state } = useCurrentLyrics(true)
@@ -69,7 +71,7 @@ export function FloatingStage() {
           {state.status === "loading" ? (
             <LoaderCircle className="size-4 animate-spin" />
           ) : (
-            <p className="text-xs">No synced lyrics</p>
+            <p className="text-xs">{t("No synced lyrics")}</p>
           )}
         </StageMessage>
       )}
@@ -78,7 +80,7 @@ export function FloatingStage() {
           variant="ghost"
           size="icon-sm"
           className="hover:bg-white/20 hover:text-white dark:hover:bg-white/20"
-          aria-label="Previous track"
+          aria-label={t("Previous track")}
           onClick={previous}
         >
           <SkipBack className="size-4" />
@@ -87,7 +89,7 @@ export function FloatingStage() {
           variant="ghost"
           size="icon-sm"
           className="hover:bg-white/20 hover:text-white dark:hover:bg-white/20"
-          aria-label={isPlaying ? "Pause" : "Play"}
+          aria-label={isPlaying ? t("Pause") : t("Play")}
           onClick={toggle}
         >
           {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
@@ -96,7 +98,7 @@ export function FloatingStage() {
           variant="ghost"
           size="icon-sm"
           className="hover:bg-white/20 hover:text-white dark:hover:bg-white/20"
-          aria-label="Next track"
+          aria-label={t("Next track")}
           onClick={next}
         >
           <SkipForward className="size-4" />

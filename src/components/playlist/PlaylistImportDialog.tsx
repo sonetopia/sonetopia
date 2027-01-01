@@ -16,8 +16,9 @@ import { formatDuration } from "@/lib/library"
 import { selectionTotals, songsThatFit } from "@/lib/playlist-selection"
 import { formatBytes, type StorageUsage } from "@/lib/storage"
 import { cn } from "cn"
+import { t, useLang } from "@/lib/i18n"
 
-const songCount = (count: number) => `${count} ${count === 1 ? "song" : "songs"}`
+const songCount = (count: number) => (count === 1 ? t("1 song") : t("{count} songs", { count }))
 
 /** Picks which songs of a playlist to import, and shows whether they fit before anything is downloaded. */
 export function PlaylistImportDialog({
@@ -32,6 +33,7 @@ export function PlaylistImportDialog({
   onClose: () => void
   onImport: (songs: PlaylistPreview["songs"]) => Promise<void>
 }) {
+  useLang()
   const { songs, maxSongs } = preview
   const room = usage && !usage.unlimited ? (usage.remainingBytes ?? 0) : null
   const limits = useMemo(() => ({ room, maxSongs }), [room, maxSongs])
@@ -61,8 +63,8 @@ export function PlaylistImportDialog({
         <DialogHeader className="shrink-0 pr-8">
           <DialogTitle className="truncate">{preview.title}</DialogTitle>
           <DialogDescription>
-            {preview.truncated ? `First ${songCount(songs.length)}` : songCount(songs.length)}
-            {preview.source === "SPOTIFY" ? " · audio from YouTube" : ""}
+            {preview.truncated ? t("First {songs}", { songs: songCount(songs.length) }) : songCount(songs.length)}
+            {preview.source === "SPOTIFY" ? ` · ${t("audio from YouTube")}` : ""}
           </DialogDescription>
         </DialogHeader>
 
@@ -72,8 +74,8 @@ export function PlaylistImportDialog({
             checked={picked.size > 0 && picked.size >= fitting.size}
             onCheckedChange={(checked) => setPicked(checked ? fitting : new Set())}
           />
-          <span className="flex-1">{fitting.size < songs.length ? "Select what fits" : "Select all"}</span>
-          <span className="tabular-nums">{picked.size} selected</span>
+          <span className="flex-1">{fitting.size < songs.length ? t("Select what fits") : t("Select all")}</span>
+          <span className="tabular-nums">{t("{count} selected", { count: picked.size })}</span>
         </label>
 
         <ul className="scrollbar-none -my-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -92,7 +94,7 @@ export function PlaylistImportDialog({
                 {song.inLibrary ? (
                   <Badge variant="outline">
                     <Check />
-                    In library
+                    {t("In library")}
                   </Badge>
                 ) : (
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -108,12 +110,12 @@ export function PlaylistImportDialog({
           <div className="min-w-0 flex-1 space-y-1.5 text-xs" aria-live="polite">
             <p className={cn("tabular-nums", isOver ? "text-destructive" : "text-muted-foreground")}>
               {totals.tooMany
-                ? `Pick up to ${maxSongs} new songs`
+                ? t("Pick up to {count} new songs", { count: maxSongs })
                 : room === null
-                  ? `About ${formatBytes(totals.bytes)}`
+                  ? t("About {size}", { size: formatBytes(totals.bytes) })
                   : totals.tooLarge
-                    ? `About ${formatBytes(totals.bytes - room)} too much`
-                    : `About ${formatBytes(totals.bytes)} of ${formatBytes(room)} left`}
+                    ? t("About {size} too much", { size: formatBytes(totals.bytes - room) })
+                    : t("About {size} of {room} left", { size: formatBytes(totals.bytes), room: formatBytes(room) })}
             </p>
             {room === null ? null : (
               <div className="h-1 overflow-hidden rounded-full bg-border sm:max-w-48">
@@ -126,7 +128,7 @@ export function PlaylistImportDialog({
           </div>
           <Button disabled={picked.size === 0 || isOver || starting} onClick={() => void submit()}>
             {starting ? <LoaderCircle className="animate-spin" /> : <ListPlus />}
-            Import {songCount(picked.size)}
+            {t("Import")} {songCount(picked.size)}
           </Button>
         </DialogFooter>
       </DialogContent>

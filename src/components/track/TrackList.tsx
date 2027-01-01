@@ -4,6 +4,8 @@ import { AudioLines } from "lucide-react"
 import { CoverPlayButton, EmptyState, KindBadge } from "@/components/shared"
 import { usePlayer } from "@/components/player/PlayerProvider"
 import { formatDuration, type Track } from "@/lib/library"
+import { artistName } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 
 type TrackListProps = {
   tracks: Track[]
@@ -20,12 +22,13 @@ type TrackListProps = {
 
 /** Artist / album text: a search shortcut when the list is searchable. */
 export function MetaValue({ value, onSearch }: { value: string; onSearch?: (value: string) => void }) {
+  useLang()
   if (!onSearch) return <span className="min-w-0 truncate">{value}</span>
   return (
     <button
       type="button"
       onClick={() => onSearch(value)}
-      title={`Search ${value}`}
+      title={t("Search {value}", { value })}
       className="min-w-0 cursor-pointer truncate hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
     >
       {value}
@@ -39,11 +42,12 @@ export function TrackList({
   onSearch,
   rowActions,
   showTags = true,
-  emptyTitle = "Nothing here yet",
+  emptyTitle = t("Nothing here yet"),
   emptyDescription,
   emptyAction,
   className,
 }: TrackListProps) {
+  useLang()
   const { current, isPlaying, toggle } = usePlayer()
 
   if (tracks.length === 0) {
@@ -81,7 +85,7 @@ export function TrackList({
                 <button
                   type="button"
                   onClick={() => (active ? toggle() : onPlay(track, index))}
-                  title={playing ? `Pause ${track.title}` : `Play ${track.title}`}
+                  title={playing ? t("Pause {title}", { title: track.title }) : t("Play {title}", { title: track.title })}
                   className={cn(
                     "block w-full min-w-0 cursor-pointer truncate text-left text-sm font-medium hover:underline focus-visible:underline",
                     active && "text-primary"
@@ -91,9 +95,9 @@ export function TrackList({
                 </button>
                 <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
                   {track.artist ? (
-                    <MetaValue value={track.artist} onSearch={onSearch} />
+                    <MetaValue value={artistName(track.artist)} onSearch={onSearch} />
                   ) : (
-                    <span className="min-w-0 truncate">Unknown artist</span>
+                    <span className="min-w-0 truncate">{t("Unknown artist")}</span>
                   )}
                   {track.album ? (
                     <>

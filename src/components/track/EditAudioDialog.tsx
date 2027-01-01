@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { KIND_OPTIONS, useLibrary, type AudioKind, type Track } from "@/lib/library"
+import { kindOptions, useLibrary, type AudioKind, type Track } from "@/lib/library"
 import {
   COVER_ACCEPT,
   LYRICS_ACCEPT,
@@ -34,6 +34,7 @@ import {
   lyricsFileError,
   storageQuotaError,
 } from "@/lib/storage"
+import { t, useLang } from "@/lib/i18n"
 
 const FORM_ID = "edit-audio-form"
 
@@ -44,11 +45,12 @@ type EditAudioDialogProps = {
 }
 
 export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogProps) {
+  useLang()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Edit audio</DialogTitle>
+          <DialogTitle>{t("Edit audio")}</DialogTitle>
         </DialogHeader>
         <EditAudioForm key={track.id} track={track} onClose={() => onOpenChange(false)} />
       </DialogContent>
@@ -58,6 +60,7 @@ export function EditAudioDialog({ track, open, onOpenChange }: EditAudioDialogPr
 
 /** Only there while the dialog is open, so it starts from the saved values every time. */
 function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }) {
+  useLang()
   const { updateTrack, removeTrackCover, setTrackLyricsFile } = useLibrary()
   const coverRef = useRef<HTMLInputElement>(null)
   const lyricsRef = useRef<HTMLInputElement>(null)
@@ -87,7 +90,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
-          notify.error(cause instanceof Error ? cause.message : "Could not load this audio")
+          notify.error(cause instanceof Error ? cause.message : t("Could not load this audio"))
         }
       })
       .finally(() => {
@@ -137,7 +140,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
       else if (removeLyrics && track.hasLyricsFile) await setTrackLyricsFile(track.id, null)
       onClose()
     } catch (cause) {
-      notify.error(cause instanceof Error ? cause.message : "Could not save changes")
+      notify.error(cause instanceof Error ? cause.message : t("Could not save changes"))
     } finally {
       setSaving(false)
     }
@@ -185,7 +188,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
         onSubmit={handleSubmit}
       >
         <Field>
-          <FieldLabel htmlFor="edit-title">Title</FieldLabel>
+          <FieldLabel htmlFor="edit-title">{t("Title")}</FieldLabel>
           <Input
             id="edit-title"
             value={title}
@@ -199,7 +202,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
         <FieldGroup>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="edit-author">Artist / creator</FieldLabel>
+              <FieldLabel htmlFor="edit-author">{t("Artist / creator")}</FieldLabel>
               <Input
                 id="edit-author"
                 value={author}
@@ -209,7 +212,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="edit-album">Album</FieldLabel>
+              <FieldLabel htmlFor="edit-album">{t("Album")}</FieldLabel>
               <Input
                 id="edit-album"
                 value={album}
@@ -224,7 +227,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
         <FieldGroup>
           <div className="grid gap-3 grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="edit-year">Year</FieldLabel>
+              <FieldLabel htmlFor="edit-year">{t("Year")}</FieldLabel>
               <Input
                 id="edit-year"
                 type="number"
@@ -237,9 +240,9 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="edit-type">Audio type</FieldLabel>
+              <FieldLabel htmlFor="edit-type">{t("Audio type")}</FieldLabel>
               <Select
-                items={KIND_OPTIONS}
+                items={kindOptions()}
                 value={kind}
                 onValueChange={(value) => setKind(value as AudioKind)}
               >
@@ -248,7 +251,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {KIND_OPTIONS.map((option) => (
+                    {kindOptions().map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -261,7 +264,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
         </FieldGroup>
 
         <Field>
-          <FieldLabel htmlFor="edit-cover">Cover image</FieldLabel>
+          <FieldLabel htmlFor="edit-cover">{t("Cover image")}</FieldLabel>
           <input
             id="edit-cover"
             ref={coverRef}
@@ -278,23 +281,23 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
               onClick={() => coverRef.current?.click()}
             >
               <ImagePlus />
-              {cover ? "Change cover" : hasCover ? "Replace cover" : "Add cover"}
+              {cover ? t("Change cover") : hasCover ? t("Replace cover") : t("Add cover")}
             </Button>
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={cover?.name}>
               {cover
                 ? cover.name
                 : removeCover
-                  ? "The cover will be removed"
+                  ? t("The cover will be removed")
                   : hasCover
-                    ? "Leave empty to keep the current cover"
-                    : "No cover"}
+                    ? t("Leave empty to keep the current cover")
+                    : t("No cover")}
             </span>
             {cover ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Discard the chosen cover"
+                aria-label={t("Discard the chosen cover")}
                 onClick={() => setCover(null)}
               >
                 <Undo2 />
@@ -304,7 +307,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={removeCover ? "Keep the current cover" : "Remove the cover"}
+                aria-label={removeCover ? t("Keep the current cover") : t("Remove the cover")}
                 disabled={loading}
                 onClick={() => setRemoveCover((value) => !value)}
               >
@@ -315,7 +318,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="edit-lyrics">Lyrics file</FieldLabel>
+          <FieldLabel htmlFor="edit-lyrics">{t("Lyrics file")}</FieldLabel>
           <input
             id="edit-lyrics"
             ref={lyricsRef}
@@ -332,23 +335,23 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
               onClick={() => lyricsRef.current?.click()}
             >
               <FileText />
-              {lyrics ? "Change lyrics" : track.hasLyricsFile ? "Replace lyrics" : "Add lyrics"}
+              {lyrics ? t("Change lyrics") : track.hasLyricsFile ? t("Replace lyrics") : t("Add lyrics")}
             </Button>
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={lyrics?.name}>
               {lyrics
                 ? lyrics.name
                 : removeLyrics
-                  ? "The lyrics file will be removed"
+                  ? t("The lyrics file will be removed")
                   : track.hasLyricsFile
-                    ? "Your own file is in use"
-                    : "Found automatically on LRCLIB"}
+                    ? t("Your own file is in use")
+                    : t("Found automatically on LRCLIB")}
             </span>
             {lyrics ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Discard the chosen lyrics file"
+                aria-label={t("Discard the chosen lyrics file")}
                 onClick={() => setLyrics(null)}
               >
                 <Undo2 />
@@ -358,7 +361,7 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={removeLyrics ? "Keep the lyrics file" : "Remove the lyrics file"}
+                aria-label={removeLyrics ? t("Keep the lyrics file") : t("Remove the lyrics file")}
                 disabled={loading}
                 onClick={() => setRemoveLyrics((value) => !value)}
               >
@@ -373,10 +376,10 @@ function EditAudioForm({ track, onClose }: { track: Track; onClose: () => void }
 
       <DialogFooter>
         <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" form={FORM_ID} disabled={saving || loading || title.trim().length === 0}>
-          {saving ? "Saving..." : "Save changes"}
+          {saving ? t("Saving...") : t("Save changes")}
         </Button>
       </DialogFooter>
     </>

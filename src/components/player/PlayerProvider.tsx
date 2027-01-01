@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react"
 import { getAudio, mediaUrl } from "@/api/audio"
-import { AUDIO_KINDS, useLibrary, type Track } from "@/lib/library"
+import { artistName, AUDIO_KINDS, useLibrary, type Track } from "@/lib/library"
+import { t, useLang } from "@/lib/i18n"
 import { shuffleWithFirst, stepIndex, type RepeatMode } from "@/lib/playback"
 import { loadJSON, saveJSON } from "@/lib/persist"
 import { useCoverUrl } from "@/lib/covers"
@@ -152,6 +153,7 @@ type PlayerValue = {
 const PlayerContext = createContext<PlayerValue | null>(null)
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
+  const lang = useLang()
   const { user } = useAuth()
   const { setTrackDuration, trackById } = useLibrary()
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -254,7 +256,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const request = getAudio(trackId)
       .then((fresh) => {
         const url = mediaUrl(fresh.signedUrl)
-        if (!url) throw new Error("Could not resolve the audio URL")
+        if (!url) throw new Error(t("Could not resolve the audio URL"))
         noteUrlLifetime(url)
         signedUrlsRef.current.set(trackId, url)
         return url
@@ -566,8 +568,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     navigator.mediaSession.metadata = new MediaMetadata({
       title: current.title,
-      artist: current.artist,
-      album: AUDIO_KINDS[current.kind].label,
+      artist: artistName(current.artist),
+      album: t(AUDIO_KINDS[current.kind].label),
       artwork: currentCoverUrl
         ? [{ src: currentCoverUrl }]
         : [
@@ -595,7 +597,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => {
       for (const action of actions) navigator.mediaSession.setActionHandler(action, null)
     }
-  }, [current, currentCoverUrl, next, previous, seek, playAudio])
+  }, [current, currentCoverUrl, next, previous, seek, playAudio, lang])
 
   useEffect(() => {
     if ("mediaSession" in navigator) {

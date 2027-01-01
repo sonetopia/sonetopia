@@ -4,7 +4,7 @@ import { friendlyImportError, isTempAudioExpired } from "@/lib/fetch-errors"
 describe("friendlyImportError", () => {
   it.each([
     ["URL host is not allowed", "That website isn't supported."],
-    ["Audio fetch timed out", "Fetching took too long. Try a shorter track or try again later."],
+    ["Audio fetch timed out", "Fetching took too long. Try something shorter or try again later."],
     [
       "YouTube is refusing this server right now",
       "YouTube is blocking our server right now. Try later, or upload the file.",
